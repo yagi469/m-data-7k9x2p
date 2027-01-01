@@ -5119,16 +5119,25 @@
         unitVote.get(item.nextPick.unit).push(`★${ruleName}`);
       });
 
-      // 期待値表TOP5が取得できた場合はそれのみ表示（0件時のみ従来のルールをフォールバック）
-      if (evTop5.length === 0) {
+      // ルール別の該当台リストは期待値表TOP5のみ表示（0件時のみ従来ルールをフォールバック）。
+      // 複数ルール一致の注目台（unitVote）には、すべての該当条件をカウントする。
+      const showStdInTable = evTop5.length === 0;
+      const addStdRule = (name, units, reason, btSpec) => {
+        if (!units.length) return;
+        if (btSpec && evTop5Keys.has(`${btSpec.metric}_${btSpec.win}_${btSpec.rank || 1}`)) return;
+        if (showStdInTable) {
+          ruleHits.push({ name, units, reason, btSpec });
+        }
+        for (const u of units) {
+          if (!unitVote.has(u)) unitVote.set(u, []);
+          unitVote.get(u).push(name);
+        }
+      };
+
       // 1) 直近5日・3日・2日のワースト系
       const w5 = activeUnitsList.map(u => sumWindow(u, 5)).filter(x => x.days > 0);
       const w3 = activeUnitsList.map(u => sumWindow(u, 3)).filter(x => x.days > 0);
       const w2 = activeUnitsList.map(u => sumWindow(u, 2)).filter(x => x.days > 0);
-      const addStdRule = (name, units, reason, btSpec) => {
-        if (btSpec && evTop5Keys.has(`${btSpec.metric}_${btSpec.win}_${btSpec.rank || 1}`)) return;
-        addRule(name, units, reason, btSpec);
-      };
       if (w5.length) {
         const bW5 = w5.slice().sort((a, b) => a.bonus - b.bonus || a.g - b.g)[0];
         addStdRule("ボナ回数ワースト1 (5日)", [bW5.unit], `5日ボナ計${bW5.bonus}回 / ${bW5.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 5, rank: 1 });
@@ -5162,11 +5171,11 @@
         if (hi4Units.length) {
           const lefts = [...new Set(hi4Units.map(r => String(Number(r.unit) - 1)).filter(u => activeUnitSet.has(u)))];
           const rights = [...new Set(hi4Units.map(r => String(Number(r.unit) + 1)).filter(u => activeUnitSet.has(u)))];
-          if (lefts.length) addRule(`前日推定4+の隣(小)`, lefts, `基準台: ${hi4Units.map(r => "#" + r.unit).join(", ")}`, null);
-          if (rights.length) addRule(`前日推定4+の隣(大)`, rights, `基準台: ${hi4Units.map(r => "#" + r.unit).join(", ")}`, null);
+          if (lefts.length) addStdRule(`前日推定4+の隣(小)`, lefts, `基準台: ${hi4Units.map(r => "#" + r.unit).join(", ")}`, null);
+          if (rights.length) addStdRule(`前日推定4+の隣(大)`, rights, `基準台: ${hi4Units.map(r => "#" + r.unit).join(", ")}`, null);
         }
         const highGMinus = prevDayRows.filter(r => r._games !== null && r._games >= 5000 && r._diff !== null && r._diff < 0).map(r => String(r.unit));
-        if (highGMinus.length) addRule("高稼働マイナス後 (前日)", highGMinus, "5,000G以上かつ差枚<0", null);
+        if (highGMinus.length) addStdRule("高稼働マイナス後 (前日)", highGMinus, "5,000G以上かつ差枚<0", null);
       }
 
       // 3) 過去「選択中の分析軸」連続マイナス / 連続プラス & ベスト1 / ワースト1
@@ -5177,13 +5186,13 @@
           const r = lookup.get(dt + "_" + u);
           return r && r._setting !== null && r._setting <= 3.0;
         }));
-        if (lowSet2.length) addRule(`${dayModeShort} 連続期待設定3以下(2回)`, lowSet2, `対象: ${last2.map(fmtShortDate).join(", ")}`, null);
+        if (lowSet2.length) addStdRule(`${dayModeShort} 連続期待設定3以下(2回)`, lowSet2, `対象: ${last2.map(fmtShortDate).join(", ")}`, null);
 
         const hiSet2 = activeUnitsList.filter(u => last2.every(dt => {
           const r = lookup.get(dt + "_" + u);
           return r && r._setting !== null && r._setting >= 4.0;
         }));
-        if (hiSet2.length) addRule(`${dayModeShort} 連続期待設定4以上(2回)`, hiSet2, `対象: ${last2.map(fmtShortDate).join(", ")}`, null);
+        if (hiSet2.length) addStdRule(`${dayModeShort} 連続期待設定4以上(2回)`, hiSet2, `対象: ${last2.map(fmtShortDate).join(", ")}`, null);
       }
       if (sameSuffixDates.length >= 3) {
         const last3 = sameSuffixDates.slice(-3);
@@ -5199,12 +5208,11 @@
         }).filter(x => x.cnt > 0);
         if (s3.length) {
           const bestB = s3.slice().sort((a, b) => b.bonus - a.bonus)[0];
-          addRule(`${dayModeShort} ボナベスト1 (直近3回)`, [bestB.unit], `3回計 ${bestB.bonus}回 / ${bestB.g.toLocaleString()}G`, null);
+          addStdRule(`${dayModeShort} ボナベスト1 (直近3回)`, [bestB.unit], `3回計 ${bestB.bonus}回 / ${bestB.g.toLocaleString()}G`, null);
           const worstB = s3.slice().sort((a, b) => a.bonus - b.bonus)[0];
-          addRule(`${dayModeShort} ボナワースト1 (直近3回)`, [worstB.unit], `3回計 ${worstB.bonus}回 / ${worstB.g.toLocaleString()}G`, null);
+          addStdRule(`${dayModeShort} ボナワースト1 (直近3回)`, [worstB.unit], `3回計 ${worstB.bonus}回 / ${worstB.g.toLocaleString()}G`, null);
         }
       }
-      } // end fallback if (evTop5.length === 0)
 
       // 各ルールの過去実績を計算
       const enrichedRules = ruleHits.map(h => ({ ...h, bt: h.precomputedBt || calcRuleBacktest(h.btSpec) }));
