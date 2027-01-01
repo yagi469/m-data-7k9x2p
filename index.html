@@ -270,6 +270,91 @@
       color: #fff;
     }
 
+    .multi-dd {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .multi-dd-btn {
+      width: 100%;
+      padding: 8px 30px 8px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      background: #fff;
+      font-size: 0.9rem;
+      font-family: inherit;
+      color: #1f2937;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      position: relative;
+    }
+
+    .multi-dd-btn::after {
+      content: "▾";
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #4b5563;
+      font-size: 0.85rem;
+      pointer-events: none;
+    }
+
+    .multi-dd-panel {
+      display: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 4px);
+      background: #fff;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+      padding: 8px;
+      z-index: 80;
+    }
+
+    .multi-dd.open .multi-dd-panel {
+      display: block;
+    }
+
+    .multi-dd-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 4px;
+    }
+
+    .multi-dd-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid #eee;
+      gap: 6px;
+    }
+
+    .multi-dd-actions button {
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      background: #fff;
+      color: #374151;
+      cursor: pointer;
+    }
+
+    .multi-dd-actions button.primary {
+      background: var(--gold);
+      border-color: var(--gold-dark);
+      color: #fff;
+      font-weight: 700;
+    }
+
     .chip-group {
       display: flex;
       flex-wrap: wrap;
@@ -1028,14 +1113,17 @@
                   <option value="0">日曜</option>
                 </select>
               </div>
-              <div class="form-row" style="align-items:flex-start;">
-                <span class="form-label" style="padding-top:4px;">日付（複数可）</span>
-                <div style="flex:1;min-width:0;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;gap:6px;">
-                    <span id="cond-day-summary" style="font-size:0.76rem;color:#6b7280;">未選択（すべての日）</span>
-                    <button type="button" id="btn-clear-cond-days" style="font-size:0.72rem;padding:2px 8px;border:1px solid #d1d5db;border-radius:5px;background:#fff;color:#4b5563;cursor:pointer;">全解除</button>
+              <div class="form-row">
+                <span class="form-label">日付（複数可）</span>
+                <div class="multi-dd" id="cond-day-dd">
+                  <button type="button" class="multi-dd-btn" id="cond-day-dd-btn">すべて</button>
+                  <div class="multi-dd-panel" id="cond-day-dd-panel">
+                    <div class="multi-dd-grid" id="cond-day-chips"></div>
+                    <div class="multi-dd-actions">
+                      <button type="button" id="btn-clear-cond-days">全解除</button>
+                      <button type="button" class="primary" id="btn-close-cond-days">閉じる</button>
+                    </div>
                   </div>
-                  <div class="chip-group" id="cond-day-chips" style="gap:4px;"></div>
                 </div>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:6px;">
@@ -3766,12 +3854,12 @@
       const im = document.getElementById("import-machine-name");
       if (im && !im.value) im.value = activeMachine;
 
-      // Day chips (multi-select 1..31)
+      // Day chips inside multi-select dropdown (1..31)
       const dayChipWrap = document.getElementById("cond-day-chips");
       if (dayChipWrap && !dayChipWrap.innerHTML) {
         dayChipWrap.innerHTML = Array.from({ length: 31 }, (_, i) => {
           const dayNum = i + 1;
-          return `<label class="chk-chip" style="padding:3px 7px;min-width:38px;justify-content:center;font-size:0.78rem;"><input type="checkbox" data-cday="${dayNum}"> ${dayNum}</label>`;
+          return `<label class="chk-chip" style="padding:5px 2px;justify-content:center;font-size:0.78rem;"><input type="checkbox" data-cday="${dayNum}"> ${dayNum}</label>`;
         }).join("");
       }
 
@@ -4184,15 +4272,33 @@
     });
 
     const updateCondDaySummary = () => {
-      const el = document.getElementById("cond-day-summary");
-      if (!el) return;
+      const btn = document.getElementById("cond-day-dd-btn");
+      if (!btn) return;
       if (selectedDays.size === 0) {
-        el.textContent = "未選択（すべての日）";
+        btn.textContent = "すべて";
       } else {
         const list = Array.from(selectedDays).sort((a, b) => a - b);
-        el.textContent = `選択中: ${list.map(x => x + "日").join(", ")}`;
+        btn.textContent = list.map(x => x + "日").join(", ");
       }
     };
+
+    document.getElementById("cond-day-dd-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      document.getElementById("cond-day-dd").classList.toggle("open");
+    });
+
+    document.getElementById("cond-day-dd-panel").addEventListener("click", (e) => {
+      e.stopPropagation();
+    });
+
+    document.getElementById("btn-close-cond-days").addEventListener("click", () => {
+      document.getElementById("cond-day-dd").classList.remove("open");
+    });
+
+    document.addEventListener("click", () => {
+      const dd = document.getElementById("cond-day-dd");
+      if (dd) dd.classList.remove("open");
+    });
 
     document.getElementById("cond-day-chips").addEventListener("change", e => {
       const val = e.target.dataset.cday;
