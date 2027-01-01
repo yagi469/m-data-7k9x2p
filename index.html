@@ -1847,11 +1847,14 @@
           </p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
             <button class="btn-sm" id="btn-save-html-file" style="background:var(--gold);color:#fff;border-color:var(--gold-dark);">💾 HTML本体に永久保存</button>
-            <button class="btn-sm" id="btn-export-csv">CSV書き出し</button>
+            <button class="btn-sm" id="btn-export-csv">📥 CSVバックアップ保存</button>
+            <button class="btn-sm" id="btn-import-csv-file">📂 CSVファイルから復元</button>
+            <input type="file" id="csv-restore-input" accept=".csv,.txt,text/csv,text/plain" style="display:none;">
             <button class="btn-sm" id="btn-delete-shop" style="color:var(--neg);border-color:#f5c2c7;">選択中の店舗を削除</button>
             <button class="btn-sm" id="btn-reset-initial">初期データ（92日分）に戻す</button>
             <a class="btn-sm" href="juggler-data-template.html" style="text-decoration:none;color:inherit;">Excel風テンプレートを開く</a>
           </div>
+          <div id="backup-status-msg" style="font-size:0.78rem;color:#4b5563;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;margin-bottom:8px;"></div>
           <div id="save-html-msg" style="font-size:0.8rem;color:var(--pos);font-weight:700;margin-bottom:8px;"></div>
           <p class="help-note" style="margin:0 0 10px;">
             ※「💾 HTML本体に永久保存」を押すと、今のデータ（他店舗・手入力・編集分すべて）をHTMLファイル本体に埋め込んで保存できます（PCのChrome/Edgeなら既存ファイルへの上書き保存に対応）。
@@ -4834,7 +4837,7 @@
         const titles = { detail: "詳細分析", aim: "狙い目分析", overview: "概要サマリー", data: "データ管理" };
         document.getElementById("main-page-title").textContent = titles[btn.dataset.view] || "詳細分析";
         if (btn.dataset.view === "aim") renderAimView();
-        if (btn.dataset.view === "data") renderManualEntry();
+        if (btn.dataset.view === "data") { renderManualEntry(); updateBackupStatus(); }
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
     });
@@ -5017,6 +5020,34 @@
       msgEl.textContent = `永久保存版の s-data-analysis.html をダウンロードしました（${allRows.length.toLocaleString()}行）。元のファイルと置き換えてお使いください。`;
     });
 
+    const BACKUP_META_KEY = "slot_data_last_backup_at";
+
+    function updateBackupStatus() {
+      const el = document.getElementById("backup-status-msg");
+      if (!el) return;
+      try {
+        const ts = localStorage.getItem(BACKUP_META_KEY);
+        if (!ts) {
+          el.innerHTML = "💡 <strong>バックアップ未実施：</strong>ブラウザのデータ削除や機種変更で消えるのを防ぐため、定期的に「📥 CSVバックアップ保存」を押しておくのがおすすめです。";
+          el.style.borderColor = "#f0d77b";
+          el.style.background = "#fffbeb";
+          return;
+        }
+        const dt = new Date(Number(ts));
+        const days = Math.floor((Date.now() - dt.getTime()) / 86400000);
+        const dateStr = `${dt.getFullYear()}/${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+        if (days >= 7) {
+          el.innerHTML = `⚠️ 最終CSVバックアップ：<strong>${dateStr}</strong>（${days}日前）。そろそろ再バックアップをおすすめします。`;
+          el.style.borderColor = "#f5c2c7";
+          el.style.background = "#fff5f5";
+        } else {
+          el.innerHTML = `✅ 最終CSVバックアップ：<strong>${dateStr}</strong>（${days === 0 ? "本日" : days + "日前"}）`;
+          el.style.borderColor = "#bbf7d0";
+          el.style.background = "#f0fdf4";
+        }
+      } catch (e) {}
+    }
+
     // Data management
     document.getElementById("btn-export-csv").addEventListener("click", () => {
       const header = ["date", "shop", "machine", "unit", "games", "big", "reg", "diff"];
@@ -5027,9 +5058,62 @@
       const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "s-data-data.csv";
+      const today = new Date().toISOString().slice(0, 10);
+      a.download = `slot-data-backup-${today}.csv`;
       a.click();
       URL.revokeObjectURL(a.href);
+      try { localStorage.setItem(BACKUP_META_KEY, String(Date.now())); } catch (e) {}
+      updateBackupStatus();
+    });
+
+    // CSVファイルから完全復元（既存データとマージ、重複はCSV側で更新）
+    document.getElementById("btn-import-csv-file").addEventListener("click", () => {
+      document.getElementById("csv-restore-input").click();
+    });
+
+    document.getElementById("csv-restore-input").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      const msg = document.getElementById("quick-import-msg");
+      try {
+        const text = (await file.text()).replace(/^\uFEFF/, "");
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const restored = [];
+        for (const line of lines) {
+          if (/^(date|日付|#)/i.test(line)) continue;
+          const c = line.split(",").map(x => x.trim().replace(/^"|"$/g, ""));
+          if (c.length < 7) continue;
+          const date = c[0].replace(/\//g, "-");
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+          const shop = c[1] || "やすだ西池袋6号店";
+          const machine = c[2] || "ネオアイムジャグラーEX";
+          const unit = c[3];
+          const games = Number(c[4].replace(/,/g, ""));
+          const big = Number(c[5]);
+          const reg = Number(c[6]);
+          const diff = c[7] !== undefined && c[7] !== "" ? Number(c[7].replace(/[,+]/g, "")) : "";
+          if (!unit || !Number.isFinite(games) || !Number.isFinite(big) || !Number.isFinite(reg)) continue;
+          restored.push({ date, shop, machine, unit, games, big, reg, diff: Number.isFinite(diff) ? diff : "", isSample: false });
+        }
+        if (restored.length === 0) {
+          msg.style.color = "var(--neg)";
+          msg.textContent = "復元できる行がありませんでした。CSVバックアップの形式を確認してください。";
+          return;
+        }
+        const map = new Map(allRows.map(r => [rowKey(r), r]));
+        for (const r of restored) map.set(rowKey(r), r);
+        allRows = Array.from(map.values()).sort((a, b) => (a.shop || "").localeCompare(b.shop || "", "ja") || a.date.localeCompare(b.date) || Number(a.unit) - Number(b.unit));
+        saveData();
+        initControls();
+        runAll();
+        renderManualEntry();
+        msg.style.color = "var(--pos)";
+        msg.textContent = `CSVから ${restored.length.toLocaleString()} 行を復元・反映しました（合計 ${allRows.length.toLocaleString()} 行）。`;
+      } catch (err) {
+        msg.style.color = "var(--neg)";
+        msg.textContent = "CSVの読み込みに失敗しました。";
+      }
     });
 
     document.getElementById("btn-delete-shop").addEventListener("click", () => {
