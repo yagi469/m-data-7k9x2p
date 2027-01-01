@@ -1615,6 +1615,7 @@
 
       <div id="aim-pane-daily">
       <div class="section-title">複数ルール一致の注目台</div>
+      <div class="section-sub">期待値表（1〜9日総合）の上位10条件＋前日・過去○の日系から算出</div>
       <div id="aim-overlap"></div>
 
       <div class="section-title">ルール別の該当台リスト（当日用）</div>
@@ -5100,6 +5101,7 @@
         );
       }
       const evTop5 = evAllCells.slice(0, 5);
+      const evTop10 = evAllCells.slice(0, 10);
       const evTop5Keys = new Set();
       evTop5.forEach((item, i) => {
         const specKey = `${item.evRule.metric}_${item.win}_${item.evRule.rank}`;
@@ -5118,49 +5120,59 @@
         if (!unitVote.has(item.nextPick.unit)) unitVote.set(item.nextPick.unit, []);
         unitVote.get(item.nextPick.unit).push(`★${ruleName}`);
       });
+      // 複数ルール一致の注目台（unitVote）には期待値表6〜10位も追加し、特定の集計日数（5日など）への偏りを防ぐ
+      evTop10.slice(5).forEach((item, idx) => {
+        const rankNum = idx + 6;
+        const ruleName = `${item.evRule.label} (${item.win}日)`;
+        if (!unitVote.has(item.nextPick.unit)) unitVote.set(item.nextPick.unit, []);
+        unitVote.get(item.nextPick.unit).push(`${ruleName} [期待値${rankNum}位]`);
+      });
 
       // ルール別の該当台リストは期待値表TOP5のみ表示（0件時のみ従来ルールをフォールバック）。
-      // 複数ルール一致の注目台（unitVote）には、すべての該当条件をカウントする。
+      // 複数ルール一致の注目台（unitVote）には期待値表TOP10＋前日/過去○の日系の定性ルールをカウントし、
+      // 固定の5日/3日/2日ワースト系は期待値表があるときは除外する。
       const showStdInTable = evTop5.length === 0;
-      const addStdRule = (name, units, reason, btSpec) => {
+      const addStdRule = (name, units, reason, btSpec, includeInVote = true) => {
         if (!units.length) return;
         if (btSpec && evTop5Keys.has(`${btSpec.metric}_${btSpec.win}_${btSpec.rank || 1}`)) return;
         if (showStdInTable) {
           ruleHits.push({ name, units, reason, btSpec });
         }
-        for (const u of units) {
-          if (!unitVote.has(u)) unitVote.set(u, []);
-          unitVote.get(u).push(name);
+        if (includeInVote) {
+          for (const u of units) {
+            if (!unitVote.has(u)) unitVote.set(u, []);
+            unitVote.get(u).push(name);
+          }
         }
       };
 
-      // 1) 直近5日・3日・2日のワースト系
+      // 1) 直近5日・3日・2日のワースト系（期待値表があるときはフォールバック専用）
       const w5 = activeUnitsList.map(u => sumWindow(u, 5)).filter(x => x.days > 0);
       const w3 = activeUnitsList.map(u => sumWindow(u, 3)).filter(x => x.days > 0);
       const w2 = activeUnitsList.map(u => sumWindow(u, 2)).filter(x => x.days > 0);
       if (w5.length) {
         const bW5 = w5.slice().sort((a, b) => a.bonus - b.bonus || a.g - b.g)[0];
-        addStdRule("ボナ回数ワースト1 (5日)", [bW5.unit], `5日ボナ計${bW5.bonus}回 / ${bW5.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 5, rank: 1 });
+        addStdRule("ボナ回数ワースト1 (5日)", [bW5.unit], `5日ボナ計${bW5.bonus}回 / ${bW5.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 5, rank: 1 }, showStdInTable);
         const gW5 = w5.slice().sort((a, b) => a.g - b.g)[0];
-        addStdRule("回転数ワースト1 (5日)", [gW5.unit], `5日計${gW5.g.toLocaleString()}G`, { type: "rank", metric: "games_asc", win: 5, rank: 1 });
+        addStdRule("回転数ワースト1 (5日)", [gW5.unit], `5日計${gW5.g.toLocaleString()}G`, { type: "rank", metric: "games_asc", win: 5, rank: 1 }, showStdInTable);
         const pW5 = w5.slice().sort((a, b) => b.prob - a.prob)[0];
-        addStdRule("合算確率ワースト1 (5日)", [pW5.unit], `5日合算 1/${pW5.prob < 9999 ? pW5.prob.toFixed(1) : "-"}`, { type: "rank", metric: "prob_asc", win: 5, rank: 1 });
+        addStdRule("合算確率ワースト1 (5日)", [pW5.unit], `5日合算 1/${pW5.prob < 9999 ? pW5.prob.toFixed(1) : "-"}`, { type: "rank", metric: "prob_asc", win: 5, rank: 1 }, showStdInTable);
         const dW5 = w5.filter(x => x.diff !== null).sort((a, b) => a.diff - b.diff)[0];
-        if (dW5) addStdRule("差枚ワースト1 (5日)", [dW5.unit], `5日差枚 ${dW5.diff > 0 ? "+" : ""}${dW5.diff.toLocaleString()}`, { type: "rank", metric: "diff_asc", win: 5, rank: 1 });
+        if (dW5) addStdRule("差枚ワースト1 (5日)", [dW5.unit], `5日差枚 ${dW5.diff > 0 ? "+" : ""}${dW5.diff.toLocaleString()}`, { type: "rank", metric: "diff_asc", win: 5, rank: 1 }, showStdInTable);
       }
       if (w3.length) {
         const bW3 = w3.slice().sort((a, b) => a.bonus - b.bonus || a.g - b.g)[0];
-        addStdRule("ボナ回数ワースト1 (3日)", [bW3.unit], `3日ボナ計${bW3.bonus}回 / ${bW3.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 3, rank: 1 });
+        addStdRule("ボナ回数ワースト1 (3日)", [bW3.unit], `3日ボナ計${bW3.bonus}回 / ${bW3.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 3, rank: 1 }, showStdInTable);
         const sW3 = w3.filter(x => x.avgSet !== null).sort((a, b) => a.avgSet - b.avgSet)[0];
-        if (sW3) addStdRule("期待設定ワースト1 (3日)", [sW3.unit], `3日平均設定 ${sW3.avgSet.toFixed(2)}`, { type: "rank", metric: "setting_asc", win: 3, rank: 1 });
+        if (sW3) addStdRule("期待設定ワースト1 (3日)", [sW3.unit], `3日平均設定 ${sW3.avgSet.toFixed(2)}`, { type: "rank", metric: "setting_asc", win: 3, rank: 1 }, showStdInTable);
       }
       if (w2.length) {
         const dW2s = w2.filter(x => x.diff !== null).sort((a, b) => a.diff - b.diff);
         if (dW2s.length >= 2) {
-          addStdRule("差枚ワースト2 (2日)", [dW2s[1].unit], `2日差枚 ${dW2s[1].diff > 0 ? "+" : ""}${dW2s[1].diff.toLocaleString()}`, { type: "rank", metric: "diff_asc", win: 2, rank: 2 });
+          addStdRule("差枚ワースト2 (2日)", [dW2s[1].unit], `2日差枚 ${dW2s[1].diff > 0 ? "+" : ""}${dW2s[1].diff.toLocaleString()}`, { type: "rank", metric: "diff_asc", win: 2, rank: 2 }, showStdInTable);
         }
         const bW2 = w2.slice().sort((a, b) => a.bonus - b.bonus || a.g - b.g)[0];
-        addStdRule("ボナ回数ワースト1 (2日)", [bW2.unit], `2日ボナ計${bW2.bonus}回 / ${bW2.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 2, rank: 1 });
+        addStdRule("ボナ回数ワースト1 (2日)", [bW2.unit], `2日ボナ計${bW2.bonus}回 / ${bW2.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 2, rank: 1 }, showStdInTable);
       }
 
       // 2) 前日良挙動の隣（直近取得日 prev1Iso or latestDate<=prev1Iso）
@@ -5273,17 +5285,38 @@
         if (scrollTo) wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
       };
 
-      // 重複一致の注目台カード
+      // 重複一致の注目台カード（一致件数 → 期待値表TOP10の一致数 → 期待値最高順位 → 台番順）
       const overlaps = Array.from(unitVote.entries())
-        .map(([unit, rules]) => ({ unit, rules }))
-        .sort((a, b) => b.rules.length - a.rules.length || Number(a.unit) - Number(b.unit));
+        .map(([unit, rules]) => {
+          let evCount = 0;
+          let evBestRank = 999;
+          for (const rn of rules) {
+            if (rn.startsWith("★")) {
+              evCount++;
+              evBestRank = Math.min(evBestRank, 1);
+            } else {
+              const mRank = rn.match(/\[期待値(\d+)位\]/);
+              if (mRank) {
+                evCount++;
+                evBestRank = Math.min(evBestRank, Number(mRank[1]));
+              }
+            }
+          }
+          return { unit, rules, evCount, evBestRank };
+        })
+        .sort((a, b) =>
+          (b.rules.length - a.rules.length) ||
+          (b.evCount - a.evCount) ||
+          (a.evBestRank - b.evBestRank) ||
+          (Number(a.unit) - Number(b.unit))
+        );
 
       document.getElementById("aim-overlap").innerHTML = overlaps.length
         ? overlaps.slice(0, 5).map((o, idx) => `
           <div class="rank-card ${idx === 0 ? "top1" : ""}">
             <div class="rank-head">
               <span class="rank-title">#${o.unit}番台</span>
-              <span class="rank-score">${o.rules.length} 条件一致</span>
+              <span class="rank-score">${o.rules.length} 条件一致${o.evCount ? `（期待値${o.evCount}）` : ""}</span>
             </div>
             <div class="rank-tags">
               ${o.rules.map(rn => `<span class="rtag good">${rn}</span>`).join("")}
