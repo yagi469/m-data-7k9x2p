@@ -461,6 +461,16 @@
       user-select: none;
     }
 
+    table.ev-matrix td.ev-cell.ev-lv-2 {
+      background: #fca5a5;
+      color: #7f1d1d;
+    }
+
+    table.ev-matrix td.ev-cell.ev-lv-1 {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
     table.ev-matrix td.ev-cell.ev-lv0 {
       background: #ffffff;
       color: #1f2937;
@@ -1578,17 +1588,16 @@
             <button type="button" class="period-pill" data-evgroup="best">ベスト系</button>
             <button type="button" class="period-pill" data-evgroup="all">すべて</button>
           </div>
-          <span style="font-size:0.74rem;color:#6b7280;font-weight:700;">期待設定 / 機械割 / 合算 / 勝率</span>
+          <select id="ev-color-mode" style="padding:5px 8px;border:1px solid #d1d5db;border-radius:6px;background:#fff;font-size:0.78rem;font-weight:700;color:#374151;">
+            <option value="rate" selected>色分け：機械割</option>
+            <option value="setting">色分け：期待設定</option>
+            <option value="win">色分け：勝率</option>
+          </select>
         </div>
         <div class="ev-table-wrap">
           <table class="ev-matrix" id="ev-matrix-table"></table>
         </div>
-        <div class="help-note" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-4px 0 10px;">
-          <span style="display:inline-flex;align-items:center;gap:4px;"><span style="display:inline-block;width:12px;height:12px;background:#147a43;border-radius:2px;"></span>108%+</span>
-          <span style="display:inline-flex;align-items:center;gap:4px;"><span style="display:inline-block;width:12px;height:12px;background:#1fa85c;border-radius:2px;"></span>106%+</span>
-          <span style="display:inline-flex;align-items:center;gap:4px;"><span style="display:inline-block;width:12px;height:12px;background:#86efac;border-radius:2px;"></span>104.5%+</span>
-          <span style="color:#6b7280;">※セルをタップすると下の詳細実績と当日該当台を表示</span>
-        </div>
+        <div id="ev-legend" class="help-note" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-4px 0 10px;"></div>
         <div id="ev-cell-detail"></div>
       </div>
 
@@ -5502,13 +5511,48 @@
       const rules = EV_RULES.filter(r => evGroupFilter === "all" || r.group === evGroupFilter);
       const cellDataMap = new Map();
 
-      const lvClass = (rate) => {
-        if (rate === null) return "ev-lv0";
-        if (rate >= 108.0) return "ev-lv3";
-        if (rate >= 106.0) return "ev-lv2";
-        if (rate >= 104.5) return "ev-lv1";
+      const colorModeSel = document.getElementById("ev-color-mode");
+      const colorMode = colorModeSel ? (colorModeSel.value || "rate") : "rate";
+
+      const lvClass = (avgSet, avgRate, winR) => {
+        if (colorMode === "setting") {
+          if (avgSet === null) return "ev-lv0";
+          if (avgSet >= 4.5) return "ev-lv3";
+          if (avgSet >= 4.0) return "ev-lv2";
+          if (avgSet >= 3.5) return "ev-lv1";
+          if (avgSet < 2.5) return "ev-lv-2";
+          if (avgSet < 3.0) return "ev-lv-1";
+          return "ev-lv0";
+        }
+        if (colorMode === "win") {
+          if (winR === null) return "ev-lv0";
+          if (winR >= 70) return "ev-lv3";
+          if (winR >= 60) return "ev-lv2";
+          if (winR >= 50) return "ev-lv1";
+          if (winR < 30) return "ev-lv-2";
+          if (winR < 40) return "ev-lv-1";
+          return "ev-lv0";
+        }
+        if (avgRate === null) return "ev-lv0";
+        if (avgRate >= 106.0) return "ev-lv3";
+        if (avgRate >= 103.5) return "ev-lv2";
+        if (avgRate >= 101.0) return "ev-lv1";
+        if (avgRate < 96.0) return "ev-lv-2";
+        if (avgRate < 99.0) return "ev-lv-1";
         return "ev-lv0";
       };
+
+      const legendEl = document.getElementById("ev-legend");
+      if (legendEl) {
+        const swatch = (bg, label) => `<span style="display:inline-flex;align-items:center;gap:4px;"><span style="display:inline-block;width:12px;height:12px;background:${bg};border:1px solid #cbd5e1;border-radius:2px;"></span>${label}</span>`;
+        if (colorMode === "setting") {
+          legendEl.innerHTML = swatch("#147a43", "4.5+") + swatch("#1fa85c", "4.0+") + swatch("#86efac", "3.5+") + swatch("#fee2e2", "<3.0") + swatch("#fca5a5", "<2.5") + `<span style="color:#6b7280;">期待設定/機械割/合算/勝率</span>`;
+        } else if (colorMode === "win") {
+          legendEl.innerHTML = swatch("#147a43", "70%+") + swatch("#1fa85c", "60%+") + swatch("#86efac", "50%+") + swatch("#fee2e2", "<40%") + swatch("#fca5a5", "<30%") + `<span style="color:#6b7280;">期待設定/機械割/合算/勝率</span>`;
+        } else {
+          legendEl.innerHTML = swatch("#147a43", "106%+") + swatch("#1fa85c", "103.5%+") + swatch("#86efac", "101%+") + swatch("#fee2e2", "<99%") + swatch("#fca5a5", "<96%") + `<span style="color:#6b7280;">期待設定/機械割/合算/勝率</span>`;
+        }
+      }
 
       const activeUnits = unitsByDate.get(allDates[allDates.length - 1]) || [];
       const thead = `<thead><tr><th class="ev-corner">項目名</th>` +
@@ -5559,7 +5603,7 @@
             return `<td class="ev-empty">-</td>`;
           }
 
-          const cls = `${lvClass(avgRate)}${evSelectedCellKey === cellKey ? " selected" : ""}`;
+          const cls = `${lvClass(avgSet, avgRate, winR)}${evSelectedCellKey === cellKey ? " selected" : ""}`;
           return `<td class="ev-cell ${cls}" data-evcell="${cellKey}">` +
             `<span class="ev-line ev-set">${avgSet !== null ? avgSet.toFixed(2) : "-"}</span>` +
             `<span class="ev-line">${avgRate !== null ? avgRate.toFixed(1) + "%" : "-"}</span>` +
@@ -5656,6 +5700,8 @@
       evSelectedCellKey = "";
       renderEvMatrix();
     });
+
+    document.getElementById("ev-color-mode").addEventListener("change", renderEvMatrix);
 
     document.getElementById("btn-run-aim").addEventListener("click", () => renderAimView(true));
     document.getElementById("aim-date").addEventListener("change", () => renderAimView(true));
