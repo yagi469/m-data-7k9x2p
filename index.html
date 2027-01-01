@@ -306,16 +306,14 @@
 
     .multi-dd-panel {
       display: none;
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: calc(100% + 4px);
+      position: static;
+      margin-top: 6px;
+      width: 100%;
       background: #fff;
       border: 1px solid #d1d5db;
       border-radius: 8px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
       padding: 8px;
-      z-index: 80;
     }
 
     .multi-dd.open .multi-dd-panel {
@@ -1113,8 +1111,8 @@
                   <option value="0">日曜</option>
                 </select>
               </div>
-              <div class="form-row">
-                <span class="form-label">日付（複数可）</span>
+              <div class="form-row" style="align-items:flex-start;">
+                <span class="form-label" style="padding-top:8px;">日付（複数可）</span>
                 <div class="multi-dd" id="cond-day-dd">
                   <button type="button" class="multi-dd-btn" id="cond-day-dd-btn">すべて</button>
                   <div class="multi-dd-panel" id="cond-day-dd-panel">
