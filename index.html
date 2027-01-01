@@ -1615,7 +1615,7 @@
 
       <div id="aim-pane-daily">
       <div class="section-title">複数ルール一致の注目台</div>
-      <div class="section-sub">期待値表（1〜9日総合）の上位10条件＋前日・過去○の日系から算出</div>
+      <div class="section-sub">期待設定・機械割・勝率を総合評価した上位10条件＋前日・過去○の日系から算出</div>
       <div id="aim-overlap"></div>
 
       <div class="section-title">ルール別の該当台リスト（当日用）</div>
@@ -5100,8 +5100,28 @@
           ((b.bt.winR ?? -999) - (a.bt.winR ?? -999))
         );
       }
+      // 期待設定・機械割・勝率を0〜100点で均等に正規化した総合スコアを算出
+      if (evAllCells.length) {
+        const sVals = evAllCells.map(c => c.bt.avgSet);
+        const rVals = evAllCells.map(c => c.bt.avgRate).filter(v => v !== null);
+        const wVals = evAllCells.map(c => c.bt.winR).filter(v => v !== null);
+        const norm = (val, arr) => {
+          if (val === null || !arr.length) return 0.5;
+          const mn = Math.min(...arr), mx = Math.max(...arr);
+          return mx > mn ? (val - mn) / (mx - mn) : 0.5;
+        };
+        for (const c of evAllCells) {
+          c.compScore = ((norm(c.bt.avgSet, sVals) + norm(c.bt.avgRate, rVals) + norm(c.bt.winR, wVals)) / 3) * 100;
+        }
+      }
       const evTop5 = evAllCells.slice(0, 5);
-      const evTop10 = evAllCells.slice(0, 10);
+      const evCompTop10 = evAllCells.slice()
+        .sort((a, b) =>
+          ((b.compScore ?? 0) - (a.compScore ?? 0)) ||
+          (b.bt.avgSet - a.bt.avgSet) ||
+          ((b.bt.avgRate ?? -999) - (a.bt.avgRate ?? -999))
+        )
+        .slice(0, 10);
       const evTop5Keys = new Set();
       evTop5.forEach((item, i) => {
         const specKey = `${item.evRule.metric}_${item.win}_${item.evRule.rank}`;
@@ -5117,19 +5137,30 @@
           precomputedBt: item.bt,
           isEvTop: true
         });
-        if (!unitVote.has(item.nextPick.unit)) unitVote.set(item.nextPick.unit, []);
-        unitVote.get(item.nextPick.unit).push(`★${ruleName}`);
       });
-      // 複数ルール一致の注目台（unitVote）には期待値表6〜10位も追加し、特定の集計日数（5日など）への偏りを防ぐ
-      evTop10.slice(5).forEach((item, idx) => {
-        const rankNum = idx + 6;
+      // 複数ルール一致の注目台（unitVote）には、期待設定・機械割・勝率の総合スコアTOP10を追加
+      const unitEvMeta = new Map();
+      evCompTop10.forEach((item, idx) => {
+        const rankNum = idx + 1;
         const ruleName = `${item.evRule.label} (${item.win}日)`;
-        if (!unitVote.has(item.nextPick.unit)) unitVote.set(item.nextPick.unit, []);
-        unitVote.get(item.nextPick.unit).push(`${ruleName} [期待値${rankNum}位]`);
+        const label = rankNum <= 5
+          ? `★${ruleName} [総合${rankNum}位]`
+          : `${ruleName} [総合${rankNum}位]`;
+        const u = item.nextPick.unit;
+        if (!unitVote.has(u)) unitVote.set(u, []);
+        unitVote.get(u).push(label);
+        if (!unitEvMeta.has(u)) unitEvMeta.set(u, []);
+        unitEvMeta.get(u).push({
+          avgSet: item.bt.avgSet,
+          avgRate: item.bt.avgRate,
+          winR: item.bt.winR,
+          compScore: item.compScore ?? 0,
+          rankNum
+        });
       });
 
       // ルール別の該当台リストは期待値表TOP5のみ表示（0件時のみ従来ルールをフォールバック）。
-      // 複数ルール一致の注目台（unitVote）には期待値表TOP10＋前日/過去○の日系の定性ルールをカウントし、
+      // 複数ルール一致の注目台（unitVote）には総合スコアTOP10＋前日/過去○の日系の定性ルールをカウントし、
       // 固定の5日/3日/2日ワースト系は期待値表があるときは除外する。
       const showStdInTable = evTop5.length === 0;
       const addStdRule = (name, units, reason, btSpec, includeInVote = true) => {
@@ -5285,29 +5316,23 @@
         if (scrollTo) wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
       };
 
-      // 重複一致の注目台カード（一致件数 → 期待値表TOP10の一致数 → 期待値最高順位 → 台番順）
+      // 重複一致の注目台カード（一致件数 → 総合TOP10一致数 → 総合平均スコア → 台番順）
       const overlaps = Array.from(unitVote.entries())
         .map(([unit, rules]) => {
-          let evCount = 0;
-          let evBestRank = 999;
-          for (const rn of rules) {
-            if (rn.startsWith("★")) {
-              evCount++;
-              evBestRank = Math.min(evBestRank, 1);
-            } else {
-              const mRank = rn.match(/\[期待値(\d+)位\]/);
-              if (mRank) {
-                evCount++;
-                evBestRank = Math.min(evBestRank, Number(mRank[1]));
-              }
-            }
-          }
-          return { unit, rules, evCount, evBestRank };
+          const metas = unitEvMeta.get(unit) || [];
+          const evCount = metas.length;
+          const avgComp = evCount ? metas.reduce((s, m) => s + m.compScore, 0) / evCount : -1;
+          const avgSet = evCount ? metas.reduce((s, m) => s + m.avgSet, 0) / evCount : null;
+          const rArr = metas.map(m => m.avgRate).filter(v => v !== null);
+          const wArr = metas.map(m => m.winR).filter(v => v !== null);
+          const avgRate = rArr.length ? rArr.reduce((s, v) => s + v, 0) / rArr.length : null;
+          const winR = wArr.length ? wArr.reduce((s, v) => s + v, 0) / wArr.length : null;
+          return { unit, rules, evCount, avgComp, avgSet, avgRate, winR };
         })
         .sort((a, b) =>
           (b.rules.length - a.rules.length) ||
           (b.evCount - a.evCount) ||
-          (a.evBestRank - b.evBestRank) ||
+          (b.avgComp - a.avgComp) ||
           (Number(a.unit) - Number(b.unit))
         );
 
@@ -5316,11 +5341,12 @@
           <div class="rank-card ${idx === 0 ? "top1" : ""}">
             <div class="rank-head">
               <span class="rank-title">#${o.unit}番台</span>
-              <span class="rank-score">${o.rules.length} 条件一致${o.evCount ? `（期待値${o.evCount}）` : ""}</span>
+              <span class="rank-score">${o.rules.length} 条件一致${o.evCount ? `（うち総合TOP10: ${o.evCount}件）` : ""}</span>
             </div>
             <div class="rank-tags">
               ${o.rules.map(rn => `<span class="rtag good">${rn}</span>`).join("")}
             </div>
+            ${o.evCount ? `<div style="font-size:0.74rem;color:#374151;margin-top:6px;">総合平均：期待設定 <strong>${o.avgSet.toFixed(2)}</strong> ／ 機械割 <strong>${o.avgRate !== null ? o.avgRate.toFixed(1) + "%" : "-"}</strong> ／ 勝率 <strong>${o.winR !== null ? o.winR.toFixed(1) + "%" : "-"}</strong>（スコア ${o.avgComp.toFixed(1)}）</div>` : ""}
           </div>
         `).join("")
         : `<p class="help-note" style="text-align:center;">該当する重複候補がありません。</p>`;
