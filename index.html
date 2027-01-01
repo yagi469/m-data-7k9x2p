@@ -2255,6 +2255,38 @@
           <div id="quick-import-msg" style="font-size:0.82rem;margin-top:6px;color:var(--pos);font-weight:700;"></div>
         </div>
       </div>
+
+      <div class="acc-card">
+        <div class="acc-header"><span>データ削除（条件指定）</span></div>
+        <div class="acc-body">
+          <p class="help-note" style="margin:0 0 10px;">
+            店舗・機種・期間・台番を指定して、不要なデータ（表記ゆれの機種など）をまとめて削除できます。削除前に該当件数が表示されます。
+          </p>
+          <div class="form-row">
+            <span class="form-label">対象店舗</span>
+            <select class="form-control" id="del-shop"></select>
+          </div>
+          <div class="form-row">
+            <span class="form-label">対象機種</span>
+            <select class="form-control" id="del-machine"></select>
+          </div>
+          <div class="form-row">
+            <span class="form-label">期間(任意)</span>
+            <div class="date-range">
+              <input type="date" class="form-control" id="del-start">
+              <span>〜</span>
+              <input type="date" class="form-control" id="del-end">
+            </div>
+          </div>
+          <div class="form-row">
+            <span class="form-label">台番(任意)</span>
+            <input type="text" class="form-control" id="del-units" placeholder="例: 256, 257 または 256-261">
+          </div>
+          <div id="del-preview-msg" style="font-size:0.82rem;color:#374151;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;margin:8px 0;"></div>
+          <button class="btn-run" id="btn-delete-filtered" style="background:#dc2626;color:#fff;border-color:#b91c1c;">🗑 条件に一致するデータを削除</button>
+          <div id="del-result-msg" style="font-size:0.82rem;margin-top:6px;font-weight:700;"></div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -4018,6 +4050,7 @@
       mList.innerHTML = machines.map(m => `<option value="${m}">`).join("");
       syncComboSelect("manual-machine-select", "manual-machine", machines, "＋ 新規機種を入力…");
       syncComboSelect("import-machine-select", "import-machine-name", machines, "＋ 新規機種を入力…");
+      if (typeof syncDeleteControls === "function") syncDeleteControls();
     }
 
     function updateMachineOptionsForShop(keepMachine) {
@@ -6380,6 +6413,131 @@
       renderManualEntry();
       document.getElementById("quick-import-msg").style.color = "var(--pos)";
       document.getElementById("quick-import-msg").textContent = `「${shop}」を削除しました。`;
+    });
+
+    // 条件指定データ削除（店舗・機種・期間・台番）
+    function parseDeleteUnitFilter(raw) {
+      const txt = String(raw || "").trim();
+      if (!txt) return null;
+      const set = new Set();
+      const parts = txt.split(/[,、\s]+/).map(s => s.trim()).filter(Boolean);
+      for (const p of parts) {
+        const range = p.match(/^(\d+)\s*[-〜～~]\s*(\d+)$/);
+        if (range) {
+          const a = Number(range[1]), b = Number(range[2]);
+          const lo = Math.min(a, b), hi = Math.max(a, b);
+          if (hi - lo <= 5000) {
+            for (let n = lo; n <= hi; n++) set.add(String(n));
+          }
+        } else if (/^\d+$/.test(p)) {
+          set.add(String(Number(p)));
+        } else {
+          set.add(p);
+        }
+      }
+      return set.size ? set : null;
+    }
+
+    function matchDeleteRow(r) {
+      const shop = document.getElementById("del-shop")?.value || "";
+      const machine = document.getElementById("del-machine")?.value || "";
+      const start = document.getElementById("del-start")?.value || "";
+      const end = document.getElementById("del-end")?.value || "";
+      const unitSet = parseDeleteUnitFilter(document.getElementById("del-units")?.value || "");
+      if (shop && r.shop !== shop) return false;
+      if (machine && r.machine !== machine) return false;
+      if (start && r.date < start) return false;
+      if (end && r.date > end) return false;
+      if (unitSet) {
+        const u = String(r.unit).trim();
+        const uNorm = /^\d+$/.test(u) ? String(Number(u)) : u;
+        if (!unitSet.has(u) && !unitSet.has(uNorm)) return false;
+      }
+      return true;
+    }
+
+    function updateDeletePreview() {
+      const msgEl = document.getElementById("del-preview-msg");
+      const btnEl = document.getElementById("btn-delete-filtered");
+      if (!msgEl || !btnEl) return;
+      const count = allRows.filter(matchDeleteRow).length;
+      const total = allRows.length;
+      if (count === 0) {
+        msgEl.style.color = "#6b7280";
+        msgEl.innerHTML = `一致するデータ：<strong>0 件</strong>（全 ${total.toLocaleString()} 件中）`;
+        btnEl.disabled = true;
+        btnEl.style.opacity = "0.5";
+      } else if (count === total) {
+        msgEl.style.color = "var(--neg)";
+        msgEl.innerHTML = `一致するデータ：<strong>${count.toLocaleString()} 件</strong>（<strong>※全データ削除になります</strong>）`;
+        btnEl.disabled = false;
+        btnEl.style.opacity = "1";
+      } else {
+        msgEl.style.color = "#374151";
+        msgEl.innerHTML = `一致するデータ：<strong>${count.toLocaleString()} 件</strong> ／ 削除後の残り：<strong>${(total - count).toLocaleString()} 件</strong>`;
+        btnEl.disabled = false;
+        btnEl.style.opacity = "1";
+      }
+    }
+
+    function syncDeleteControls() {
+      const shopSel = document.getElementById("del-shop");
+      const machSel = document.getElementById("del-machine");
+      if (!shopSel || !machSel) return;
+      const prevShop = shopSel.value;
+      const prevMach = machSel.value;
+      const shops = Array.from(new Set(allRows.map(r => r.shop).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ja"));
+      shopSel.innerHTML = `<option value="">すべての店舗</option>` + shops.map(s => `<option value="${s}">${s}</option>`).join("");
+      if (prevShop && shops.includes(prevShop)) shopSel.value = prevShop;
+      const curShop = shopSel.value;
+      const machines = Array.from(new Set(
+        allRows.filter(r => !curShop || r.shop === curShop).map(r => r.machine).filter(Boolean)
+      )).sort((a, b) => a.localeCompare(b, "ja"));
+      machSel.innerHTML = `<option value="">すべての機種</option>` + machines.map(m => `<option value="${m}">${m}</option>`).join("");
+      if (prevMach && machines.includes(prevMach)) machSel.value = prevMach;
+      updateDeletePreview();
+    }
+
+    document.getElementById("del-shop").addEventListener("change", () => {
+      syncDeleteControls();
+      document.getElementById("del-result-msg").textContent = "";
+    });
+    ["del-machine", "del-start", "del-end"].forEach(id => {
+      document.getElementById(id).addEventListener("change", () => {
+        updateDeletePreview();
+        document.getElementById("del-result-msg").textContent = "";
+      });
+    });
+    document.getElementById("del-units").addEventListener("input", () => {
+      updateDeletePreview();
+      document.getElementById("del-result-msg").textContent = "";
+    });
+    document.getElementById("btn-delete-filtered").addEventListener("click", () => {
+      const shop = document.getElementById("del-shop").value;
+      const machine = document.getElementById("del-machine").value;
+      const start = document.getElementById("del-start").value;
+      const end = document.getElementById("del-end").value;
+      const units = document.getElementById("del-units").value.trim();
+      const targetCount = allRows.filter(matchDeleteRow).length;
+      if (!targetCount) return;
+
+      const conds = [
+        `店舗: ${shop || "すべて"}`,
+        `機種: ${machine || "すべて"}`,
+        `期間: ${(start || end) ? `${start || "指定なし"}〜${end || "指定なし"}` : "すべて"}`,
+        `台番: ${units || "すべて"}`
+      ].join("\n");
+      if (!confirm(`以下の条件に一致する ${targetCount.toLocaleString()} 件を削除します。よろしいですか？\n\n${conds}`)) return;
+
+      allRows = allRows.filter(r => !matchDeleteRow(r));
+      saveData();
+      initControls();
+      runAll();
+      renderManualEntry();
+      syncDeleteControls();
+      const resEl = document.getElementById("del-result-msg");
+      resEl.style.color = "var(--pos)";
+      resEl.textContent = `${targetCount.toLocaleString()} 件を削除しました（残り ${allRows.length.toLocaleString()} 件）。`;
     });
 
     document.getElementById("btn-reset-initial").addEventListener("click", () => {
