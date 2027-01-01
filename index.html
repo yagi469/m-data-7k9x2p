@@ -5685,17 +5685,12 @@
       const legendEl = document.getElementById("ev-legend");
       if (legendEl) {
         const swatch = (bg, label) => `<span style="display:inline-flex;align-items:center;gap:4px;"><span style="display:inline-block;width:12px;height:12px;background:${bg};border:1px solid #cbd5e1;border-radius:2px;"></span>${label}</span>`;
-        if (colorMode === "setting") {
-          legendEl.innerHTML =
-            swatch("#147a43", "1位") + swatch("#1fa85c", "2位") + swatch("#4ade80", "3位") + swatch("#86efac", "4位") + swatch("#dcfce7", "5位") +
-            `<span style="color:#d1d5db;">|</span>` +
-            swatch("#fee2e2", "下5") + swatch("#fca5a5", "下4") + swatch("#f87171", "下3") + swatch("#ef4444", "下2") + swatch("#b91c1c", "下1") +
-            `<span style="color:#6b7280;">期待設定/機械割/合算/勝率</span>`;
-        } else if (colorMode === "win") {
-          legendEl.innerHTML = swatch("#147a43", "70%+") + swatch("#1fa85c", "60%+") + swatch("#86efac", "50%+") + swatch("#fee2e2", "<40%") + swatch("#fca5a5", "<30%") + `<span style="color:#6b7280;">期待設定/機械割/合算/勝率</span>`;
-        } else {
-          legendEl.innerHTML = swatch("#147a43", "106%+") + swatch("#1fa85c", "103.5%+") + swatch("#86efac", "101%+") + swatch("#fee2e2", "<99%") + swatch("#fca5a5", "<96%") + `<span style="color:#6b7280;">期待設定/機械割/合算/勝率</span>`;
-        }
+        const modeName = colorMode === "setting" ? "期待設定" : (colorMode === "win" ? "勝率" : "機械割");
+        legendEl.innerHTML =
+          swatch("#147a43", "1位") + swatch("#1fa85c", "2位") + swatch("#4ade80", "3位") + swatch("#86efac", "4位") + swatch("#dcfce7", "5位") +
+          `<span style="color:#d1d5db;">|</span>` +
+          swatch("#fee2e2", "下5") + swatch("#fca5a5", "下4") + swatch("#f87171", "下3") + swatch("#ef4444", "下2") + swatch("#b91c1c", "下1") +
+          `<span style="color:#6b7280;">（${modeName}基準）期待設定/機械割/合算/勝率</span>`;
       }
 
       const activeUnits = unitsByDate.get(allDates[allDates.length - 1]) || [];
@@ -5747,26 +5742,29 @@
         return { rule, cells };
       });
 
-      const settingRankClassMap = new Map();
-      if (colorMode === "setting") {
-        const ranked = [];
-        for (const row of computedRows) {
-          for (const c of row.cells) {
-            if (c.history.length > 0 && c.avgSet !== null) ranked.push(c);
-          }
+      const rankClassMap = new Map();
+      const getPrimaryVal = (c) => colorMode === "setting" ? c.avgSet : (colorMode === "win" ? c.winR : c.avgRate);
+      const ranked = [];
+      for (const row of computedRows) {
+        for (const c of row.cells) {
+          if (c.history.length > 0 && getPrimaryVal(c) !== null) ranked.push(c);
         }
-        ranked.sort((a, b) =>
-          (b.avgSet - a.avgSet) ||
-          ((b.avgRate ?? -999) - (a.avgRate ?? -999)) ||
-          ((b.winR ?? -999) - (a.winR ?? -999))
-        );
-        const k = Math.min(5, Math.floor(ranked.length / 2));
-        for (let i = 0; i < k; i++) {
-          settingRankClassMap.set(ranked[i].cellKey, `ev-top-${i + 1}`);
+      }
+      ranked.sort((a, b) => {
+        if (colorMode === "win") {
+          return (b.winR - a.winR) || ((b.avgRate ?? -999) - (a.avgRate ?? -999)) || ((b.avgSet ?? -999) - (a.avgSet ?? -999));
         }
-        for (let i = 0; i < k; i++) {
-          settingRankClassMap.set(ranked[ranked.length - 1 - i].cellKey, `ev-bot-${i + 1}`);
+        if (colorMode === "rate") {
+          return (b.avgRate - a.avgRate) || ((b.avgSet ?? -999) - (a.avgSet ?? -999)) || ((b.winR ?? -999) - (a.winR ?? -999));
         }
+        return (b.avgSet - a.avgSet) || ((b.avgRate ?? -999) - (a.avgRate ?? -999)) || ((b.winR ?? -999) - (a.winR ?? -999));
+      });
+      const k = Math.min(5, Math.floor(ranked.length / 2));
+      for (let i = 0; i < k; i++) {
+        rankClassMap.set(ranked[i].cellKey, `ev-top-${i + 1}`);
+      }
+      for (let i = 0; i < k; i++) {
+        rankClassMap.set(ranked[ranked.length - 1 - i].cellKey, `ev-bot-${i + 1}`);
       }
 
       // Pass 2: render rows
@@ -5775,9 +5773,7 @@
           if (!c.history.length) {
             return `<td class="ev-empty">-</td>`;
           }
-          const baseCls = colorMode === "setting"
-            ? (settingRankClassMap.get(c.cellKey) || "ev-lv0")
-            : lvClass(c.avgSet, c.avgRate, c.winR);
+          const baseCls = rankClassMap.get(c.cellKey) || "ev-lv0";
           const cls = `${baseCls}${evSelectedCellKey === c.cellKey ? " selected" : ""}`;
           return `<td class="ev-cell ${cls}" data-evcell="${c.cellKey}">` +
             `<span class="ev-line ev-set">${c.avgSet !== null ? c.avgSet.toFixed(2) : "-"}</span>` +
