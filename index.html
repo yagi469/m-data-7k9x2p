@@ -1589,8 +1589,8 @@
             <button type="button" class="period-pill" data-evgroup="all">すべて</button>
           </div>
           <select id="ev-color-mode" style="padding:5px 8px;border:1px solid #d1d5db;border-radius:6px;background:#fff;font-size:0.78rem;font-weight:700;color:#374151;">
-            <option value="rate" selected>色分け：機械割</option>
-            <option value="setting">色分け：期待設定</option>
+            <option value="setting" selected>色分け：期待設定</option>
+            <option value="rate">色分け：機械割</option>
             <option value="win">色分け：勝率</option>
           </select>
         </div>
@@ -5512,7 +5512,7 @@
       const cellDataMap = new Map();
 
       const colorModeSel = document.getElementById("ev-color-mode");
-      const colorMode = colorModeSel ? (colorModeSel.value || "rate") : "rate";
+      const colorMode = colorModeSel ? (colorModeSel.value || "setting") : "setting";
 
       const lvClass = (avgSet, avgRate, winR) => {
         if (colorMode === "setting") {
@@ -5520,8 +5520,6 @@
           if (avgSet >= 4.5) return "ev-lv3";
           if (avgSet >= 4.0) return "ev-lv2";
           if (avgSet >= 3.5) return "ev-lv1";
-          if (avgSet < 2.5) return "ev-lv-2";
-          if (avgSet < 3.0) return "ev-lv-1";
           return "ev-lv0";
         }
         if (colorMode === "win") {
@@ -5546,7 +5544,7 @@
       if (legendEl) {
         const swatch = (bg, label) => `<span style="display:inline-flex;align-items:center;gap:4px;"><span style="display:inline-block;width:12px;height:12px;background:${bg};border:1px solid #cbd5e1;border-radius:2px;"></span>${label}</span>`;
         if (colorMode === "setting") {
-          legendEl.innerHTML = swatch("#147a43", "4.5+") + swatch("#1fa85c", "4.0+") + swatch("#86efac", "3.5+") + swatch("#fee2e2", "<3.0") + swatch("#fca5a5", "<2.5") + `<span style="color:#6b7280;">期待設定/機械割/合算/勝率</span>`;
+          legendEl.innerHTML = swatch("#86efac", "3.5+") + swatch("#1fa85c", "4.0+") + swatch("#147a43", "4.5+") + `<span style="color:#6b7280;">期待設定/機械割/合算/勝率</span>`;
         } else if (colorMode === "win") {
           legendEl.innerHTML = swatch("#147a43", "70%+") + swatch("#1fa85c", "60%+") + swatch("#86efac", "50%+") + swatch("#fee2e2", "<40%") + swatch("#fca5a5", "<30%") + `<span style="color:#6b7280;">期待設定/機械割/合算/勝率</span>`;
         } else {
