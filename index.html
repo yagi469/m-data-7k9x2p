@@ -949,6 +949,13 @@
             <span class="form-label">機種選択</span>
             <select class="form-control" id="cond-machine"></select>
           </div>
+          <div class="form-row" style="margin-top:-4px;">
+            <span class="form-label"></span>
+            <label class="chk-chip" style="font-size:0.78rem;flex:1;justify-content:flex-start;">
+              <input type="checkbox" id="cond-merge-by-unit" checked>
+              台番号が同じなら同一機種として分析（入替・増減台を統合）
+            </label>
+          </div>
           <div class="form-row">
             <span class="form-label">期間選択</span>
             <div class="date-range">
@@ -3622,10 +3629,39 @@
       if (machines.includes(prev)) machineSel.value = prev;
     }
 
+    function isMergeByUnitEnabled() {
+      const el = document.getElementById("cond-merge-by-unit");
+      return el ? el.checked : false;
+    }
+
+    function getUnitSetForMachine(shop, machine) {
+      const set = new Set();
+      for (const r of allRows) {
+        if (shop && r.shop !== shop) continue;
+        if (!machine || r.machine === machine) {
+          const u = String(r.unit ?? "").trim();
+          if (u) set.add(u);
+        }
+      }
+      return set;
+    }
+
+    function getRowsForShopAndMachine(shop, machine) {
+      const merge = isMergeByUnitEnabled() && !!machine;
+      const unitSet = merge ? getUnitSetForMachine(shop, machine) : null;
+      return allRows.filter(r => {
+        if (shop && r.shop !== shop) return false;
+        if (!machine) return true;
+        if (r.machine === machine) return true;
+        if (merge && unitSet.has(String(r.unit ?? "").trim())) return true;
+        return false;
+      });
+    }
+
     function updateDateRangeForShop() {
       const shop = getSelectedShop();
       const machine = document.getElementById("cond-machine").value;
-      const dates = Array.from(new Set(getRowsForShop(shop).filter(r => !machine || r.machine === machine).map(r => r.date).filter(Boolean))).sort();
+      const dates = Array.from(new Set(getRowsForShopAndMachine(shop, machine).map(r => r.date).filter(Boolean))).sort();
       if (dates.length) {
         document.getElementById("cond-start").value = dates[0];
         document.getElementById("cond-end").value = dates[dates.length - 1];
@@ -3707,9 +3743,8 @@
       const zoromeDate = document.getElementById("cond-zorome-date").checked;
 
       const filtered = [];
-      for (const r of allRows) {
-        if (shop && r.shop !== shop) continue;
-        if (machine && r.machine !== machine) continue;
+      const sourceRows = getRowsForShopAndMachine(shop, machine);
+      for (const r of sourceRows) {
         if (start && r.date < start) continue;
         if (end && r.date > end) continue;
         const { m, d, dow } = parseIsoDate(r.date);
@@ -3757,7 +3792,11 @@
         filtered
       };
 
-      document.getElementById("bc-machine").textContent = machine || "-";
+      const mergedMachines = new Set(filtered.map(r => r.machine).filter(Boolean));
+      const bcLabel = (isMergeByUnitEnabled() && machine && mergedMachines.size > 1)
+        ? `${machine} (台番統合)`
+        : (machine || "-");
+      document.getElementById("bc-machine").textContent = bcLabel;
       const dispShop = shop || filtered[0]?.shop || allRows[0]?.shop || "店舗";
       document.getElementById("bc-store").textContent = dispShop;
       document.getElementById("store-banner-name").textContent = dispShop;
@@ -3926,9 +3965,7 @@
       const shop = getSelectedShop();
       const machine = document.getElementById("cond-machine").value;
       const fullLookup = new Map();
-      for (const r of allRows) {
-        if (shop && r.shop !== shop) continue;
-        if (machine && r.machine !== machine) continue;
+      for (const r of getRowsForShopAndMachine(shop, machine)) {
         fullLookup.set(r.date + "_" + String(r.unit ?? "").trim(), enrichRow(r));
       }
 
@@ -4130,6 +4167,16 @@
       matrixPage = 0;
       updateDateRangeForShop();
       runAll();
+      if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
+      if (document.getElementById("view-data").classList.contains("active")) renderManualEntry();
+    });
+
+    document.getElementById("cond-merge-by-unit").addEventListener("change", () => {
+      matrixPage = 0;
+      updateDateRangeForShop();
+      runAll();
+      if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
+      if (document.getElementById("view-data").classList.contains("active")) renderManualEntry();
     });
 
     document.getElementById("btn-prev-30").addEventListener("click", () => {
@@ -4189,7 +4236,7 @@
       const shop = getSelectedShop();
       const machine = document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
 
-      const mRows = allRows.filter(r => (!shop || r.shop === shop) && (!machine || r.machine === machine)).map(enrichRow);
+      const mRows = getRowsForShopAndMachine(shop, machine).map(enrichRow);
       const dates = Array.from(new Set(mRows.map(r => r.date))).sort();
       const lookup = new Map(mRows.map(r => [r.date + "_" + String(r.unit).trim(), r]));
       const byDate = new Map();
@@ -4365,7 +4412,7 @@
         `対象日: ${fmtJpDateWithDow(targetIso)} ／ ${tSuffix}のつく日（前日: ${fmtJpDateWithDow(prev1Iso)}）`;
 
       const shop = getSelectedShop();
-      const mRows = allRows.filter(r => (!shop || r.shop === shop) && (!machine || r.machine === machine)).map(enrichRow);
+      const mRows = getRowsForShopAndMachine(shop, machine).map(enrichRow);
       const lookup = new Map(mRows.map(r => [r.date + "_" + String(r.unit).trim(), r]));
       const allDates = Array.from(new Set(mRows.map(r => r.date))).sort();
       const latestDate = allDates[allDates.length - 1];
@@ -4844,7 +4891,7 @@
 
     // 1日分データの手入力・編集（他店舗対応・欠損日クイック選択付き）
     function getMissingDates(shop, machine) {
-      const mDates = Array.from(new Set(allRows.filter(r => (!shop || r.shop === shop) && (!machine || r.machine === machine)).map(r => r.date))).sort();
+      const mDates = Array.from(new Set(getRowsForShopAndMachine(shop, machine).map(r => r.date))).sort();
       if (mDates.length < 2) return [];
       const set = new Set(mDates);
       const missing = [];
@@ -4892,7 +4939,7 @@
       const targetDate = dateInput.value || (missing[0] || "2026-12-25");
       dateInput.value = targetDate;
 
-      const smRows = allRows.filter(r => r.shop === shop && r.machine === machine);
+      const smRows = getRowsForShopAndMachine(shop, machine);
       const latestDate = Array.from(new Set(smRows.map(r => r.date))).sort().pop();
       const existingMap = new Map(smRows.filter(r => r.date === targetDate).map(r => [String(r.unit).trim(), r]));
       const unitSet = new Set([
