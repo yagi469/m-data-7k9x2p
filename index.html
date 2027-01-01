@@ -1619,7 +1619,14 @@
       <div id="aim-overlap"></div>
 
       <div class="section-title">ルール別の該当台リスト（当日用）</div>
-      <div class="section-sub">「詳細」ボタンを押すと、下にその狙い方の直近10回実績と該当台の過去9日実績が表示されます</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:4px 0 6px;">
+        <div class="section-sub" style="margin:0;">「詳細」ボタンを押すと、下にその狙い方の直近10回実績と該当台の過去9日実績が表示されます</div>
+        <select id="aim-rules-sort-mode" style="padding:5px 8px;border:1px solid #d1d5db;border-radius:6px;background:#fff;font-size:0.78rem;font-weight:700;color:#374151;">
+          <option value="setting" selected>TOP5基準：期待設定</option>
+          <option value="rate">TOP5基準：機械割</option>
+          <option value="win">TOP5基準：勝率</option>
+        </select>
+      </div>
       <div class="table-wrap">
         <table class="summary" id="aim-rules-table">
           <thead>
@@ -5114,7 +5121,24 @@
           c.compScore = ((norm(c.bt.avgSet, sVals) + norm(c.bt.avgRate, rVals) + norm(c.bt.winR, wVals)) / 3) * 100;
         }
       }
-      const evTop5 = evAllCells.slice(0, 5);
+      const rulesSortSel = document.getElementById("aim-rules-sort-mode");
+      const rulesSortMode = rulesSortSel ? (rulesSortSel.value || "setting") : "setting";
+      const rulesSortLabel = rulesSortMode === "rate" ? "機械割" : (rulesSortMode === "win" ? "勝率" : "期待設定");
+      const evTop5 = evAllCells.slice().sort((a, b) => {
+        if (rulesSortMode === "rate") {
+          return ((b.bt.avgRate ?? -999) - (a.bt.avgRate ?? -999)) ||
+            (b.bt.avgSet - a.bt.avgSet) ||
+            ((b.bt.winR ?? -999) - (a.bt.winR ?? -999));
+        }
+        if (rulesSortMode === "win") {
+          return ((b.bt.winR ?? -999) - (a.bt.winR ?? -999)) ||
+            (b.bt.avgSet - a.bt.avgSet) ||
+            ((b.bt.avgRate ?? -999) - (a.bt.avgRate ?? -999));
+        }
+        return (b.bt.avgSet - a.bt.avgSet) ||
+          ((b.bt.avgRate ?? -999) - (a.bt.avgRate ?? -999)) ||
+          ((b.bt.winR ?? -999) - (a.bt.winR ?? -999));
+      }).slice(0, 5);
       const evCompTop10 = evAllCells.slice()
         .sort((a, b) =>
           ((b.compScore ?? 0) - (a.compScore ?? 0)) ||
@@ -5126,13 +5150,18 @@
       evTop5.forEach((item, i) => {
         const specKey = `${item.evRule.metric}_${item.win}_${item.evRule.rank}`;
         evTop5Keys.add(specKey);
-        const badge = `<span style="display:inline-block;background:#147a43;color:#fff;font-size:0.68rem;font-weight:800;padding:1px 5px;border-radius:4px;margin-right:4px;vertical-align:middle;">期待値${i + 1}位</span>`;
+        const badge = `<span style="display:inline-block;background:#147a43;color:#fff;font-size:0.68rem;font-weight:800;padding:1px 5px;border-radius:4px;margin-right:4px;vertical-align:middle;">${rulesSortLabel}${i + 1}位</span>`;
         const ruleName = `${item.evRule.label} (${item.win}日)`;
+        const metricValText = rulesSortMode === "rate"
+          ? `機械割${item.bt.avgRate !== null ? item.bt.avgRate.toFixed(1) + "%" : "-"}`
+          : (rulesSortMode === "win"
+            ? `勝率${item.bt.winR !== null ? item.bt.winR.toFixed(1) + "%" : "-"}`
+            : `期待設定${item.bt.avgSet.toFixed(2)}`);
         ruleHits.push({
           name: ruleName,
           displayName: badge + ruleName,
           units: [item.nextPick.unit],
-          reason: `期待値表${i + 1}位（${item.win}日集計 / 期待設定${item.bt.avgSet.toFixed(2)}）`,
+          reason: `期待値表${rulesSortLabel}${i + 1}位（${item.win}日集計 / ${metricValText}）`,
           btSpec: { type: "rank", metric: item.evRule.metric, win: item.win, rank: item.evRule.rank },
           precomputedBt: item.bt,
           isEvTop: true
@@ -5943,6 +5972,7 @@
     });
 
     document.getElementById("ev-color-mode").addEventListener("change", renderEvMatrix);
+    document.getElementById("aim-rules-sort-mode").addEventListener("change", () => renderAimView(false));
 
     document.getElementById("btn-run-aim").addEventListener("click", () => renderAimView(true));
     document.getElementById("aim-date").addEventListener("change", () => renderAimView(true));
