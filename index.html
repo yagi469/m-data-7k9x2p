@@ -1312,6 +1312,17 @@
               <option value="180">直近180日</option>
             </select>
           </div>
+          <div class="form-row">
+            <span class="form-label">分析軸（特日）</span>
+            <select class="form-control" id="aim-day-mode">
+              <option value="suffix" selected>日付末尾（○のつく日）で分析</option>
+              <option value="zorome_date">月と日がゾロ目の日（1/1・2/2…）で分析</option>
+              <option value="zorome_day">日付がゾロ目の日（11日・22日）で分析</option>
+              <option value="zorome_both">ゾロ目すべて（月日ゾロ目・11日・22日）で分析</option>
+              <option value="dow">同じ曜日で分析</option>
+              <option value="all">すべての日（全体傾向）で分析</option>
+            </select>
+          </div>
           <div id="aim-date-info" class="help-note" style="font-size:0.84rem;color:#374151;font-weight:700;margin-bottom:8px;"></div>
           <button class="btn-run" style="margin-top:4px;" id="btn-run-aim">▶ この日の狙い目を表示</button>
           <p class="help-note">※すべての狙い方（ワースト系・凹み後・前日良挙動の隣・過去○の日など）を自動判定し、過去成績とあわせて表示します。設定を保証するものではありません。</p>
@@ -1350,6 +1361,9 @@
             <span class="form-label">対象日条件</span>
             <select class="form-control" id="bt-day-rule">
               <option value="all">すべての日</option>
+              <option value="zdate">月と日がゾロ目の日（1/1・2/2…）</option>
+              <option value="zday">日付がゾロ目の日（11日・22日）</option>
+              <option value="zboth">ゾロ目すべて（月日ゾロ目・11日・22日）</option>
               <option value="s5" selected>5のつく日（特日）</option>
               <option value="s6">6のつく日</option>
               <option value="s0">0のつく日</option>
@@ -4351,8 +4365,11 @@
       };
 
       const matchRule = (iso) => {
-        const { d, dow } = parseIsoDate(iso);
+        const { m, d, dow } = parseIsoDate(iso);
         if (rule === "all") return true;
+        if (rule === "zdate") return m === d;
+        if (rule === "zday") return d === 11 || d === 22;
+        if (rule === "zboth") return m === d || d === 11 || d === 22;
         if (rule.startsWith("s")) return (d % 10) === Number(rule.slice(1));
         if (rule.startsWith("dow")) return dow === Number(rule.slice(3));
         return true;
@@ -4490,9 +4507,57 @@
       const targetIso = document.getElementById("aim-date").value || "2027-01-01";
       const { y, m, d, dow } = parseIsoDate(targetIso);
       const tSuffix = d % 10;
+      const dayModeSel = document.getElementById("aim-day-mode");
+      const dayMode = dayModeSel ? (dayModeSel.value || "suffix") : "suffix";
+      const isDateZoro = m === d;
+      const isDayZoro = d === 11 || d === 22;
+
+      const dayModeLabelMap = {
+        suffix: `${tSuffix}のつく日`,
+        zorome_date: "月日ゾロ目の日",
+        zorome_day: "11日・22日（ゾロ目）",
+        zorome_both: "ゾロ目の日すべて",
+        dow: `${WEEKDAY_NAMES[dow]}曜`,
+        all: "すべての日"
+      };
+      const dayModeLabel = dayModeLabelMap[dayMode] || `${tSuffix}のつく日`;
+      const dayModeShortMap = {
+        suffix: `過去${tSuffix}の日`,
+        zorome_date: "過去月日ゾロ目",
+        zorome_day: "過去11・22日",
+        zorome_both: "過去ゾロ目",
+        dow: `過去${WEEKDAY_NAMES[dow]}曜`,
+        all: "過去全日程"
+      };
+      const dayModeShort = dayModeShortMap[dayMode] || `過去${tSuffix}の日`;
+
+      const matchAimDayMode = (iso) => {
+        const p = parseIsoDate(iso);
+        switch (dayMode) {
+          case "suffix": return (p.d % 10) === tSuffix;
+          case "zorome_date": return p.m === p.d;
+          case "zorome_day": return p.d === 11 || p.d === 22;
+          case "zorome_both": return p.m === p.d || p.d === 11 || p.d === 22;
+          case "dow": return p.dow === dow;
+          case "all": return true;
+          default: return (p.d % 10) === tSuffix;
+        }
+      };
+
       if (syncRule) {
         const ruleSel = document.getElementById("bt-day-rule");
-        if (ruleSel) ruleSel.value = "s" + tSuffix;
+        if (ruleSel) {
+          if (dayMode === "suffix") ruleSel.value = "s" + tSuffix;
+          else if (dayMode === "zorome_date") ruleSel.value = "zdate";
+          else if (dayMode === "zorome_day") ruleSel.value = "zday";
+          else if (dayMode === "zorome_both") ruleSel.value = "zboth";
+          else if (dayMode === "dow") {
+            const dv = "dow" + dow;
+            ruleSel.value = Array.from(ruleSel.options).some(o => o.value === dv) ? dv : "all";
+          } else {
+            ruleSel.value = "all";
+          }
+        }
       }
       renderBacktest();
       const machine = document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
@@ -4505,8 +4570,11 @@
 
       const prev1Iso = addDays(targetIso, -1);
       const prev2Iso = addDays(targetIso, -2);
+      const dayTraits = [`${tSuffix}のつく日`, `${WEEKDAY_NAMES[dow]}曜`];
+      if (isDateZoro) dayTraits.push("月日ゾロ目");
+      if (isDayZoro) dayTraits.push("日付ゾロ目");
       document.getElementById("aim-date-info").textContent =
-        `対象日: ${fmtJpDateWithDow(targetIso)} ／ ${tSuffix}のつく日（前日: ${fmtJpDateWithDow(prev1Iso)}）`;
+        `対象日: ${fmtJpDateWithDow(targetIso)} ／ ${dayTraits.join("・")}`;
 
       const shop = getSelectedShop();
       const allMRows = allRows.filter(r => (!shop || r.shop === shop) && (!machine || r.machine === machine)).map(enrichRow);
@@ -4528,7 +4596,7 @@
         : getLookbackLabel(analysisLookbackDays);
 
       document.getElementById("aim-date-info").textContent =
-        `対象日: ${fmtJpDateWithDow(targetIso)} ／ ${tSuffix}のつく日（分析期間: ${periodLabel}・${statDates.length}日分）`;
+        `対象日: ${fmtJpDateWithDow(targetIso)}（${dayTraits.join("・")}） ／ 分析軸: ${dayModeLabel} ／ 期間: ${periodLabel}（${statDates.length}日分）`;
 
       const activeUnitsList = Array.from(new Set(allMRows.filter(r => r.date === latestDate).map(r => String(r.unit).trim()))).sort((a, b) => Number(a) - Number(b));
       const activeUnitSet = new Set(activeUnitsList);
@@ -4567,10 +4635,10 @@
         }
       };
 
-      // 狙い方ごとの過去実績（同じ末尾の日ベース・選択中の分析対象期間内）を算出するヘルパー
+      // 狙い方ごとの過去実績（選択中の分析軸＆分析対象期間内）を算出するヘルパー
       const calcRuleBacktest = (btSpec) => {
         if (!btSpec) return { history: [], avgD: null, avgRate: null, winR: null, avgSet: null, count: 0 };
-        const sufDates = statDates.filter(dt => dt < targetIso && parseIsoDate(dt).d % 10 === tSuffix).reverse();
+        const sufDates = statDates.filter(dt => dt < targetIso && matchAimDayMode(dt)).reverse();
         const history = [];
         for (const td of sufDates) {
           const tdUnits = Array.from(new Set(allMRows.filter(r => r.date === td).map(r => String(r.unit).trim())));
@@ -4665,21 +4733,21 @@
         if (highGMinus.length) addRule("高稼働マイナス後 (前日)", highGMinus, "5,000G以上かつ差枚<0", null);
       }
 
-      // 3) 過去「○のつく日」連続マイナス / 連続プラス & ベスト1 / ワースト1
-      const sameSuffixDates = prevDatesStrictlyBefore.filter(dt => parseIsoDate(dt).d % 10 === tSuffix);
+      // 3) 過去「選択中の分析軸」連続マイナス / 連続プラス & ベスト1 / ワースト1
+      const sameSuffixDates = prevDatesStrictlyBefore.filter(dt => matchAimDayMode(dt));
       if (sameSuffixDates.length >= 2) {
         const last2 = sameSuffixDates.slice(-2);
         const lowSet2 = activeUnitsList.filter(u => last2.every(dt => {
           const r = lookup.get(dt + "_" + u);
           return r && r._setting !== null && r._setting <= 3.0;
         }));
-        if (lowSet2.length) addRule(`過去${tSuffix}の日 連続期待設定3以下(2回)`, lowSet2, `対象: ${last2.map(fmtShortDate).join(", ")}`, null);
+        if (lowSet2.length) addRule(`${dayModeShort} 連続期待設定3以下(2回)`, lowSet2, `対象: ${last2.map(fmtShortDate).join(", ")}`, null);
 
         const hiSet2 = activeUnitsList.filter(u => last2.every(dt => {
           const r = lookup.get(dt + "_" + u);
           return r && r._setting !== null && r._setting >= 4.0;
         }));
-        if (hiSet2.length) addRule(`過去${tSuffix}の日 連続期待設定4以上(2回)`, hiSet2, `対象: ${last2.map(fmtShortDate).join(", ")}`, null);
+        if (hiSet2.length) addRule(`${dayModeShort} 連続期待設定4以上(2回)`, hiSet2, `対象: ${last2.map(fmtShortDate).join(", ")}`, null);
       }
       if (sameSuffixDates.length >= 3) {
         const last3 = sameSuffixDates.slice(-3);
@@ -4695,9 +4763,9 @@
         }).filter(x => x.cnt > 0);
         if (s3.length) {
           const bestB = s3.slice().sort((a, b) => b.bonus - a.bonus)[0];
-          addRule(`過去${tSuffix}の日 ボナベスト1 (直近3回)`, [bestB.unit], `3回計 ${bestB.bonus}回 / ${bestB.g.toLocaleString()}G`, null);
+          addRule(`${dayModeShort} ボナベスト1 (直近3回)`, [bestB.unit], `3回計 ${bestB.bonus}回 / ${bestB.g.toLocaleString()}G`, null);
           const worstB = s3.slice().sort((a, b) => a.bonus - b.bonus)[0];
-          addRule(`過去${tSuffix}の日 ボナワースト1 (直近3回)`, [worstB.unit], `3回計 ${worstB.bonus}回 / ${worstB.g.toLocaleString()}G`, null);
+          addRule(`${dayModeShort} ボナワースト1 (直近3回)`, [worstB.unit], `3回計 ${worstB.bonus}回 / ${worstB.g.toLocaleString()}G`, null);
         }
       }
 
@@ -4734,7 +4802,7 @@
         };
 
         const btTable = item.bt.history.length
-          ? `<div class="rule-detail-sec">この狙い方の直近${item.bt.history.length}回（${machine}・${tSuffix}のつく日）</div>
+          ? `<div class="rule-detail-sec">この狙い方の直近${item.bt.history.length}回（${machine}・${dayModeLabel}）</div>
              <div class="table-wrap" style="margin-bottom:10px;">
                <table class="summary">
                  <thead><tr><th>日付</th><th>台番号</th><th>差枚</th><th>機械割</th><th>回転数</th><th>期待設定</th></tr></thead>
@@ -4924,13 +4992,14 @@
           else if (st.gassanNum >= 153) { score -= 5; }
         }
 
-        // 2) この日付末尾での同台実績
-        const sufSub = mRows.filter(r => String(r.unit).trim() === unit && parseIsoDate(r.date).d % 10 === tSuffix);
+        // 2) 選択中の分析軸での同台実績
+        const sufSub = mRows.filter(r => String(r.unit).trim() === unit && matchAimDayMode(r.date));
         const sufSt = calcStat(sufSub);
-        if (sufSt.n >= 3 && sufSt.avgD !== null) {
+        const minModeSamples = (dayMode === "zorome_date" || dayMode === "zorome_day") ? 2 : 3;
+        if (sufSt.n >= minModeSamples && sufSt.avgD !== null) {
           score += Math.max(-8, Math.min(10, Math.round(sufSt.avgD / 60)));
-          if (sufSt.avgD >= 200) tags.push({ t: `${tSuffix}のつく日 平均+${sufSt.avgD}枚 (${sufSt.n}回)`, c: "good" });
-          else if (sufSt.avgD <= -200) tags.push({ t: `${tSuffix}のつく日 平均${sufSt.avgD}枚`, c: "bad" });
+          if (sufSt.avgD >= 200) tags.push({ t: `${dayModeLabel} 平均+${sufSt.avgD}枚 (${sufSt.n}回)`, c: "good" });
+          else if (sufSt.avgD <= -200) tags.push({ t: `${dayModeLabel} 平均${sufSt.avgD}枚`, c: "bad" });
         }
 
         // 3) この曜日での同台実績
@@ -4988,6 +5057,7 @@
       runAll();
       renderAimView(false);
     });
+    document.getElementById("aim-day-mode").addEventListener("change", () => renderAimView(true));
     document.getElementById("btn-run-bt").addEventListener("click", renderBacktest);
     document.getElementById("bt-day-rule").addEventListener("change", renderBacktest);
     document.getElementById("bt-metric").addEventListener("change", renderBacktest);
