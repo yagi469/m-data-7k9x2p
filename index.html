@@ -1028,11 +1028,15 @@
                   <option value="0">日曜</option>
                 </select>
               </div>
-              <div class="form-row">
-                <span class="form-label">日付</span>
-                <select class="form-control" id="cond-day">
-                  <option value="">すべて</option>
-                </select>
+              <div class="form-row" style="align-items:flex-start;">
+                <span class="form-label" style="padding-top:4px;">日付（複数可）</span>
+                <div style="flex:1;min-width:0;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;gap:6px;">
+                    <span id="cond-day-summary" style="font-size:0.76rem;color:#6b7280;">未選択（すべての日）</span>
+                    <button type="button" id="btn-clear-cond-days" style="font-size:0.72rem;padding:2px 8px;border:1px solid #d1d5db;border-radius:5px;background:#fff;color:#4b5563;cursor:pointer;">全解除</button>
+                  </div>
+                  <div class="chip-group" id="cond-day-chips" style="gap:4px;"></div>
+                </div>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:6px;">
                 <label class="chk-chip">
@@ -3501,6 +3505,7 @@
     let allRows = loadData();
     let activeDisplay = Object.fromEntries(DISPLAY_ITEMS.map(x => [x.key, x.on]));
     let selectedUnitSuffixes = new Set();
+    let selectedDays = new Set();
     let matrixPage = 0;
     const PAGE_DAYS = 30;
     let sortState = { key: "unit", dir: 1 };
@@ -3747,10 +3752,13 @@
       const im = document.getElementById("import-machine-name");
       if (im && !im.value) im.value = activeMachine;
 
-      // Day dropdown
-      const daySel = document.getElementById("cond-day");
-      if (daySel.options.length <= 1) {
-        daySel.innerHTML = `<option value="">すべて</option>` + Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}日</option>`).join("");
+      // Day chips (multi-select 1..31)
+      const dayChipWrap = document.getElementById("cond-day-chips");
+      if (dayChipWrap && !dayChipWrap.innerHTML) {
+        dayChipWrap.innerHTML = Array.from({ length: 31 }, (_, i) => {
+          const dayNum = i + 1;
+          return `<label class="chk-chip" style="padding:3px 7px;min-width:38px;justify-content:center;font-size:0.78rem;"><input type="checkbox" data-cday="${dayNum}"> ${dayNum}</label>`;
+        }).join("");
       }
 
       // Unit suffix chips
@@ -3785,7 +3793,6 @@
       const end = document.getElementById("cond-end").value;
       const dSuffix = document.getElementById("cond-date-suffix").value;
       const dowFilter = document.getElementById("cond-weekday").value;
-      const dayFilter = document.getElementById("cond-day").value;
       const zoromeDate = document.getElementById("cond-zorome-date").checked;
       const zoromeDay = document.getElementById("cond-zorome-day").checked;
 
@@ -3798,7 +3805,7 @@
         const { m, d, dow } = parseIsoDate(r.date);
         if (dSuffix !== "" && (d % 10) !== Number(dSuffix)) continue;
         if (dowFilter !== "" && dow !== Number(dowFilter)) continue;
-        if (dayFilter !== "" && d !== Number(dayFilter)) continue;
+        if (selectedDays.size > 0 && !selectedDays.has(d)) continue;
         if (zoromeDate || zoromeDay) {
           const isDateZoro = zoromeDate && m === d;
           const isDayZoro = zoromeDay && (d === 11 || d === 22);
@@ -4160,6 +4167,32 @@
         const hidden = body.classList.toggle("hidden");
         h.lastElementChild.textContent = hidden ? "▼" : "▲";
       });
+    });
+
+    const updateCondDaySummary = () => {
+      const el = document.getElementById("cond-day-summary");
+      if (!el) return;
+      if (selectedDays.size === 0) {
+        el.textContent = "未選択（すべての日）";
+      } else {
+        const list = Array.from(selectedDays).sort((a, b) => a - b);
+        el.textContent = `選択中: ${list.map(x => x + "日").join(", ")}`;
+      }
+    };
+
+    document.getElementById("cond-day-chips").addEventListener("change", e => {
+      const val = e.target.dataset.cday;
+      if (!val) return;
+      const num = Number(val);
+      if (e.target.checked) selectedDays.add(num);
+      else selectedDays.delete(num);
+      updateCondDaySummary();
+    });
+
+    document.getElementById("btn-clear-cond-days").addEventListener("click", () => {
+      selectedDays.clear();
+      document.querySelectorAll("#cond-day-chips input[type=checkbox]").forEach(cb => cb.checked = false);
+      updateCondDaySummary();
     });
 
     document.getElementById("unit-suffix-chips").addEventListener("change", e => {
