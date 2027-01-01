@@ -2165,7 +2165,10 @@
         <div class="acc-body">
           <div class="form-row">
             <span class="form-label">店舗名</span>
-            <input type="text" class="form-control" id="manual-shop" list="shop-list" placeholder="例: やすだ西池袋6号店">
+            <div style="flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;">
+              <select class="form-control" id="manual-shop-select"></select>
+              <input type="text" class="form-control" id="manual-shop" list="shop-list" placeholder="新しい店舗名を入力" style="display:none;">
+            </div>
           </div>
           <div class="form-row">
             <span class="form-label">機種名</span>
@@ -2223,7 +2226,10 @@
           </p>
           <div class="form-row">
             <span class="form-label">追記先の店舗</span>
-            <input type="text" class="form-control" id="import-shop-name" list="shop-list" placeholder="例: ○○店（空欄なら選択中の店舗）">
+            <div style="flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;">
+              <select class="form-control" id="import-shop-select"></select>
+              <input type="text" class="form-control" id="import-shop-name" list="shop-list" placeholder="新しい店舗名を入力" style="display:none;">
+            </div>
           </div>
           <div class="form-row">
             <span class="form-label">追記先の機種</span>
@@ -3966,6 +3972,32 @@
       const shops = Array.from(new Set(allRows.map(r => r.shop).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ja"));
       sList.innerHTML = shops.map(s => `<option value="${s}">`).join("");
 
+      const syncShopSelect = (selId, inpId) => {
+        const sel = document.getElementById(selId);
+        const inp = document.getElementById(inpId);
+        if (!sel || !inp) return;
+        const curVal = inp.value.trim();
+        sel.innerHTML =
+          shops.map(s => `<option value="${s}">${s}</option>`).join("") +
+          `<option value="__NEW__">＋ 新規店舗を入力…</option>`;
+        if (curVal && shops.includes(curVal)) {
+          sel.value = curVal;
+          inp.style.display = "none";
+        } else if (curVal && !shops.includes(curVal)) {
+          sel.value = "__NEW__";
+          inp.style.display = "";
+        } else if (shops.length) {
+          sel.value = shops[0];
+          inp.value = shops[0];
+          inp.style.display = "none";
+        } else {
+          sel.value = "__NEW__";
+          inp.style.display = "";
+        }
+      };
+      syncShopSelect("manual-shop-select", "manual-shop");
+      syncShopSelect("import-shop-select", "import-shop-name");
+
       let mList = document.getElementById("machine-list");
       if (!mList) {
         mList = document.createElement("datalist");
@@ -4033,8 +4065,6 @@
     }
 
     function initControls(preferredShop, preferredMachine) {
-      updateDatalists();
-
       // Shops
       const shopSel = document.getElementById("cond-shop");
       const prevShop = preferredShop || shopSel.value;
@@ -4059,6 +4089,7 @@
       if (is && !is.value) is.value = activeShop;
       const im = document.getElementById("import-machine-name");
       if (im && !im.value) im.value = activeMachine;
+      updateDatalists();
 
       // Day chips inside multi-select dropdown (1..31)
       const dayChipWrap = document.getElementById("cond-day-chips");
@@ -4567,6 +4598,7 @@
       document.getElementById("manual-machine").value = m;
       document.getElementById("import-shop-name").value = s;
       document.getElementById("import-machine-name").value = m;
+      updateDatalists();
       runAll();
       if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
       if (document.getElementById("view-data").classList.contains("active")) renderManualEntry();
@@ -6084,6 +6116,29 @@
       inp.value = "";
     });
 
+    document.getElementById("manual-shop-select").addEventListener("change", (e) => {
+      const inp = document.getElementById("manual-shop");
+      if (e.target.value === "__NEW__") {
+        inp.value = "";
+        inp.style.display = "";
+        inp.focus();
+      } else {
+        inp.value = e.target.value;
+        inp.style.display = "none";
+      }
+      renderManualEntry();
+    });
+    document.getElementById("import-shop-select").addEventListener("change", (e) => {
+      const inp = document.getElementById("import-shop-name");
+      if (e.target.value === "__NEW__") {
+        inp.value = "";
+        inp.style.display = "";
+        inp.focus();
+      } else {
+        inp.value = e.target.value;
+        inp.style.display = "none";
+      }
+    });
     document.getElementById("manual-shop").addEventListener("change", renderManualEntry);
     document.getElementById("manual-machine").addEventListener("change", renderManualEntry);
 
