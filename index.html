@@ -353,6 +353,157 @@
       font-weight: 700;
     }
 
+    /* Aim pane switcher & Expected Value Heatmap */
+    .aim-switcher {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: #e5e7eb;
+      padding: 4px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+
+    .aim-switch-btn {
+      padding: 9px 8px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: #4b5563;
+      font-size: 0.88rem;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .aim-switch-btn.active {
+      background: #fff;
+      color: #1f2937;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+
+    .ev-table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #fff;
+      margin-bottom: 12px;
+    }
+
+    table.ev-matrix {
+      border-collapse: separate;
+      border-spacing: 0;
+      width: max-content;
+      min-width: 100%;
+      font-variant-numeric: tabular-nums;
+    }
+
+    table.ev-matrix th,
+    table.ev-matrix td {
+      border-right: 1px solid #e2e8f0;
+      border-bottom: 1px solid #cbd5e1;
+      text-align: center;
+      vertical-align: middle;
+    }
+
+    table.ev-matrix thead th {
+      background: #334155;
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 10px 8px;
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 3;
+    }
+
+    table.ev-matrix th.ev-corner {
+      left: 0;
+      z-index: 5;
+      width: 34px;
+      min-width: 34px;
+      max-width: 34px;
+      padding: 6px 2px;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      letter-spacing: 0.08em;
+      font-size: 0.72rem;
+    }
+
+    table.ev-matrix td.ev-row-head {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: #f8fafc;
+      color: #1e293b;
+      width: 34px;
+      min-width: 34px;
+      max-width: 34px;
+      padding: 8px 3px;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      font-size: 0.71rem;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: 0.02em;
+      border-right: 2px solid #cbd5e1;
+    }
+
+    table.ev-matrix td.ev-cell {
+      padding: 10px 7px;
+      min-width: 68px;
+      font-size: 0.76rem;
+      line-height: 1.45;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    table.ev-matrix td.ev-cell.ev-lv0 {
+      background: #ffffff;
+      color: #1f2937;
+    }
+
+    table.ev-matrix td.ev-cell.ev-lv1 {
+      background: #86efac;
+      color: #064e3b;
+    }
+
+    table.ev-matrix td.ev-cell.ev-lv2 {
+      background: #1fa85c;
+      color: #ffffff;
+    }
+
+    table.ev-matrix td.ev-cell.ev-lv3 {
+      background: #147a43;
+      color: #ffffff;
+    }
+
+    table.ev-matrix td.ev-cell.selected {
+      outline: 3px solid #b45309;
+      outline-offset: -3px;
+    }
+
+    table.ev-matrix td.ev-cell .ev-line {
+      display: block;
+      white-space: nowrap;
+    }
+
+    table.ev-matrix td.ev-cell .ev-set {
+      font-weight: 800;
+      font-size: 0.8rem;
+    }
+
+    table.ev-matrix td.ev-empty {
+      background: #f9fafb;
+      color: #9ca3af;
+      font-size: 0.75rem;
+      padding: 10px 6px;
+      min-width: 68px;
+    }
+
     .chip-group {
       display: flex;
       flex-wrap: wrap;
@@ -1381,8 +1532,13 @@
 
     <!-- 狙い目ビュー -->
     <section id="view-aim" class="view">
+      <div class="aim-switcher" id="aim-switcher">
+        <button type="button" class="aim-switch-btn active" data-aimpane="daily">当日の狙い目</button>
+        <button type="button" class="aim-switch-btn" data-aimpane="ev">期待値表（過去1〜9日）</button>
+      </div>
+
       <div class="acc-card">
-        <div class="acc-header"><span>当日の狙い目（ルール別・自動抽出）</span></div>
+        <div class="acc-header"><span>分析条件（対象日・期間・特日軸）</span></div>
         <div class="acc-body">
           <div class="form-row">
             <span class="form-label">対象日</span>
@@ -1410,11 +1566,33 @@
             </select>
           </div>
           <div id="aim-date-info" class="help-note" style="font-size:0.84rem;color:#374151;font-weight:700;margin-bottom:8px;"></div>
-          <button class="btn-run" style="margin-top:4px;" id="btn-run-aim">▶ この日の狙い目を表示</button>
+          <button class="btn-run" style="margin-top:4px;" id="btn-run-aim">▶ この条件で分析・表示</button>
           <p class="help-note">※すべての狙い方（ワースト系・凹み後・前日良挙動の隣・過去○の日など）を自動判定し、過去成績とあわせて表示します。設定を保証するものではありません。</p>
         </div>
       </div>
 
+      <div id="aim-pane-ev" style="display:none;">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:4px 0 8px;">
+          <div class="period-pills" id="ev-group-pills" style="flex:none;">
+            <button type="button" class="period-pill active" data-evgroup="worst">ワースト系</button>
+            <button type="button" class="period-pill" data-evgroup="best">ベスト系</button>
+            <button type="button" class="period-pill" data-evgroup="all">すべて</button>
+          </div>
+          <span style="font-size:0.74rem;color:#6b7280;font-weight:700;">期待設定 / 機械割 / 合算 / 勝率</span>
+        </div>
+        <div class="ev-table-wrap">
+          <table class="ev-matrix" id="ev-matrix-table"></table>
+        </div>
+        <div class="help-note" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-4px 0 10px;">
+          <span style="display:inline-flex;align-items:center;gap:4px;"><span style="display:inline-block;width:12px;height:12px;background:#147a43;border-radius:2px;"></span>108%+</span>
+          <span style="display:inline-flex;align-items:center;gap:4px;"><span style="display:inline-block;width:12px;height:12px;background:#1fa85c;border-radius:2px;"></span>106%+</span>
+          <span style="display:inline-flex;align-items:center;gap:4px;"><span style="display:inline-block;width:12px;height:12px;background:#86efac;border-radius:2px;"></span>104.5%+</span>
+          <span style="color:#6b7280;">※セルをタップすると下の詳細実績と当日該当台を表示</span>
+        </div>
+        <div id="ev-cell-detail"></div>
+      </div>
+
+      <div id="aim-pane-daily">
       <div class="section-title">複数ルール一致の注目台</div>
       <div id="aim-overlap"></div>
 
@@ -1948,6 +2126,7 @@
           </div>
         </div>
       </div>
+      </div> <!-- /#aim-pane-daily -->
     </section>
 
     <!-- データ管理ビュー -->
@@ -5150,7 +5329,333 @@
           </div>
         </div>
       `).join("");
+      if (aimActivePane === "ev") renderEvMatrix();
     }
+
+    let aimActivePane = "daily";
+    let evGroupFilter = "worst";
+    let evSelectedCellKey = "";
+
+    const EV_RULES = [
+      { key: "bonus_asc_1", group: "worst", label: "ボナ回数ワースト1", metric: "bonus_asc", rank: 1 },
+      { key: "bonus_asc_2", group: "worst", label: "ボナ回数ワースト2", metric: "bonus_asc", rank: 2 },
+      { key: "games_asc_1", group: "worst", label: "回転数ワースト1", metric: "games_asc", rank: 1 },
+      { key: "games_asc_2", group: "worst", label: "回転数ワースト2", metric: "games_asc", rank: 2 },
+      { key: "prob_asc_1", group: "worst", label: "合算確率ワースト1", metric: "prob_asc", rank: 1 },
+      { key: "prob_asc_2", group: "worst", label: "合算確率ワースト2", metric: "prob_asc", rank: 2 },
+      { key: "diff_asc_1", group: "worst", label: "差枚ワースト1", metric: "diff_asc", rank: 1 },
+      { key: "diff_asc_2", group: "worst", label: "差枚ワースト2", metric: "diff_asc", rank: 2 },
+      { key: "setting_asc_1", group: "worst", label: "期待設定ワースト1", metric: "setting_asc", rank: 1 },
+      { key: "setting_asc_2", group: "worst", label: "期待設定ワースト2", metric: "setting_asc", rank: 2 },
+      { key: "big_asc_1", group: "worst", label: "BB回数ワースト1", metric: "big_asc", rank: 1 },
+      { key: "big_asc_2", group: "worst", label: "BB回数ワースト2", metric: "big_asc", rank: 2 },
+      { key: "reg_asc_1", group: "worst", label: "RB回数ワースト1", metric: "reg_asc", rank: 1 },
+      { key: "reg_asc_2", group: "worst", label: "RB回数ワースト2", metric: "reg_asc", rank: 2 },
+      { key: "bonus_desc_1", group: "best", label: "ボナ回数ベスト1", metric: "bonus_desc", rank: 1 },
+      { key: "bonus_desc_2", group: "best", label: "ボナ回数ベスト2", metric: "bonus_desc", rank: 2 },
+      { key: "diff_desc_1", group: "best", label: "差枚ベスト1", metric: "diff_desc", rank: 1 },
+      { key: "diff_desc_2", group: "best", label: "差枚ベスト2", metric: "diff_desc", rank: 2 },
+      { key: "games_desc_1", group: "best", label: "回転数ベスト1", metric: "games_desc", rank: 1 },
+      { key: "games_desc_2", group: "best", label: "回転数ベスト2", metric: "games_desc", rank: 2 },
+      { key: "setting_desc_1", group: "best", label: "期待設定ベスト1", metric: "setting_desc", rank: 1 },
+      { key: "setting_desc_2", group: "best", label: "期待設定ベスト2", metric: "setting_desc", rank: 2 }
+    ];
+
+    function setAimPane(pane) {
+      aimActivePane = pane === "ev" ? "ev" : "daily";
+      document.querySelectorAll("#aim-switcher .aim-switch-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.aimpane === aimActivePane);
+      });
+      document.getElementById("aim-pane-daily").style.display = aimActivePane === "daily" ? "" : "none";
+      document.getElementById("aim-pane-ev").style.display = aimActivePane === "ev" ? "" : "none";
+      if (aimActivePane === "ev") renderEvMatrix();
+    }
+
+    function renderEvMatrix() {
+      const table = document.getElementById("ev-matrix-table");
+      const detailWrap = document.getElementById("ev-cell-detail");
+      if (!table) return;
+
+      const targetIso = document.getElementById("aim-date").value || "2027-01-01";
+      const { m, d, dow } = parseIsoDate(targetIso);
+      const tSuffix = d % 10;
+      const dayModeSel = document.getElementById("aim-day-mode");
+      const dayMode = dayModeSel ? (dayModeSel.value || "suffix") : "suffix";
+      const dayModeLabelMap = {
+        suffix: `${tSuffix}のつく日`,
+        zorome_date: "月日ゾロ目の日",
+        zorome_day: "11日・22日（ゾロ目）",
+        zorome_both: "ゾロ目の日すべて",
+        dow: `${WEEKDAY_NAMES[dow]}曜`,
+        all: "すべての日"
+      };
+      const dayModeLabel = dayModeLabelMap[dayMode] || `${tSuffix}のつく日`;
+
+      const shop = getSelectedShop();
+      const machine = document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
+      const allMRows = allRows.filter(r => (!shop || r.shop === shop) && (!machine || r.machine === machine)).map(enrichRow);
+      const allDates = Array.from(new Set(allMRows.map(r => r.date))).sort();
+      if (!allDates.length) {
+        table.innerHTML = `<tr><td style="padding:20px;color:#6b7280;">データがありません。</td></tr>`;
+        detailWrap.innerHTML = "";
+        return;
+      }
+
+      const lookup = new Map();
+      const unitsByDate = new Map();
+      for (const r of allMRows) {
+        const u = String(r.unit).trim();
+        lookup.set(r.date + "_" + u, r);
+        if (!unitsByDate.has(r.date)) unitsByDate.set(r.date, []);
+        unitsByDate.get(r.date).push(u);
+      }
+
+      const prevDatesStrictlyBefore = allDates.filter(dt => dt < targetIso);
+      const refLatestDate = prevDatesStrictlyBefore[prevDatesStrictlyBefore.length - 1] || allDates[allDates.length - 1];
+      const lookbackStart = (analysisLookbackDays === "custom")
+        ? (document.getElementById("cond-start").value || "")
+        : getLookbackStart(refLatestDate, allDates[0], analysisLookbackDays);
+      const lookbackEnd = (analysisLookbackDays === "custom")
+        ? (document.getElementById("cond-end").value || refLatestDate)
+        : refLatestDate;
+
+      const matchAxis = (iso) => {
+        const p = parseIsoDate(iso);
+        switch (dayMode) {
+          case "suffix": return (p.d % 10) === tSuffix;
+          case "zorome_date": return p.m === p.d;
+          case "zorome_day": return p.d === 11 || p.d === 22;
+          case "zorome_both": return p.m === p.d || p.d === 11 || p.d === 22;
+          case "dow": return p.dow === dow;
+          case "all": return true;
+          default: return (p.d % 10) === tSuffix;
+        }
+      };
+
+      const targetDates = allDates.filter(dt =>
+        dt < targetIso &&
+        (!lookbackStart || dt >= lookbackStart) &&
+        (!lookbackEnd || dt <= lookbackEnd) &&
+        matchAxis(dt)
+      ).reverse();
+
+      const windows = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+      const prevCache = new Map();
+      const getPrevDates = (td, win) => {
+        const ck = td + "_" + win;
+        if (prevCache.has(ck)) return prevCache.get(ck);
+        const arr = allDates.filter(dt => dt < td).slice(-win);
+        prevCache.set(ck, arr);
+        return arr;
+      };
+
+      const statsForDateWin = new Map();
+      const getUnitStats = (td, win, candidateUnits) => {
+        const ck = td + "_" + win;
+        if (statsForDateWin.has(ck)) return statsForDateWin.get(ck);
+        const pds = getPrevDates(td, win);
+        if (!pds.length) { statsForDateWin.set(ck, []); return []; }
+        const out = [];
+        for (const u of candidateUnits) {
+          let g = 0, b = 0, rg = 0, bonus = 0, diff = 0, dc = 0, days = 0, sSum = 0, sCnt = 0;
+          for (const pd of pds) {
+            const row = lookup.get(pd + "_" + u);
+            if (!row) continue;
+            days++;
+            g += row._games || 0;
+            b += row._big || 0;
+            rg += row._reg || 0;
+            bonus += row._bonus || 0;
+            if (row._diff !== null) { diff += row._diff; dc++; }
+            if (row._setting !== null) { sSum += row._setting; sCnt++; }
+          }
+          if (days > 0) {
+            out.push({
+              unit: u, g, b, rg, bonus,
+              diff: dc > 0 ? diff : null,
+              prob: bonus > 0 ? g / bonus : 9999,
+              avgSetting: sCnt > 0 ? sSum / sCnt : null
+            });
+          }
+        }
+        statsForDateWin.set(ck, out);
+        return out;
+      };
+
+      const sortStats = (arr, metric) => arr.slice().sort((a, b) => {
+        switch (metric) {
+          case "bonus_asc": return a.bonus - b.bonus || a.g - b.g;
+          case "bonus_desc": return b.bonus - a.bonus || b.g - a.g;
+          case "diff_asc": return (a.diff ?? 999999) - (b.diff ?? 999999);
+          case "diff_desc": return (b.diff ?? -999999) - (a.diff ?? -999999);
+          case "games_asc": return a.g - b.g;
+          case "games_desc": return b.g - a.g;
+          case "big_asc": return a.b - b.b || a.g - b.g;
+          case "reg_asc": return a.rg - b.rg || a.g - b.g;
+          case "prob_asc": return b.prob - a.prob;
+          case "setting_asc": return (a.avgSetting ?? 99) - (b.avgSetting ?? 99);
+          case "setting_desc": return (b.avgSetting ?? -1) - (a.avgSetting ?? -1);
+          default: return a.bonus - b.bonus;
+        }
+      });
+
+      const rules = EV_RULES.filter(r => evGroupFilter === "all" || r.group === evGroupFilter);
+      const cellDataMap = new Map();
+
+      const lvClass = (rate) => {
+        if (rate === null) return "ev-lv0";
+        if (rate >= 108.0) return "ev-lv3";
+        if (rate >= 106.0) return "ev-lv2";
+        if (rate >= 104.5) return "ev-lv1";
+        return "ev-lv0";
+      };
+
+      const activeUnits = unitsByDate.get(allDates[allDates.length - 1]) || [];
+      const thead = `<thead><tr><th class="ev-corner">項目名</th>` +
+        windows.map(w => `<th>過去${w}日</th>`).join("") +
+        `</tr></thead>`;
+
+      const tbody = rules.map(rule => {
+        const tds = windows.map(w => {
+          const history = [];
+          for (const td of targetDates) {
+            const cUnits = unitsByDate.get(td) || [];
+            const arr = getUnitStats(td, w, cUnits);
+            if (arr.length < rule.rank) continue;
+            const sorted = sortStats(arr, rule.metric);
+            const picked = sorted[rule.rank - 1];
+            if (!picked) continue;
+            const actual = lookup.get(td + "_" + picked.unit);
+            if (actual) history.push(actual);
+          }
+
+          let gSum = 0, bSum = 0, rSum = 0, brG = 0, dSum = 0, dCnt = 0, wCnt = 0, sSum = 0, sCnt = 0;
+          for (const er of history) {
+            gSum += er._games || 0;
+            if (er._games !== null && er._big !== null && er._reg !== null) {
+              brG += er._games; bSum += er._big; rSum += er._reg;
+            }
+            if (er._diff !== null) { dSum += er._diff; dCnt++; if (er._diff > 0) wCnt++; }
+            if (er._setting !== null) { sSum += er._setting; sCnt++; }
+          }
+
+          const cellKey = `${rule.key}__${w}`;
+          const avgSet = sCnt ? (sSum / sCnt) : null;
+          const avgRate = (dCnt && gSum) ? (((gSum * 3 + dSum) / (gSum * 3)) * 100) : null;
+          const avgDiff = dCnt ? Math.round(dSum / dCnt) : null;
+          const gassan = (bSum + rSum) > 0 ? (brG / (bSum + rSum)) : null;
+          const winR = dCnt ? (wCnt / dCnt) * 100 : null;
+
+          // Compute today's pick for targetIso
+          const nextArr = getUnitStats(targetIso, w, activeUnits);
+          const nextSorted = sortStats(nextArr, rule.metric);
+          const nextPick = nextSorted.length >= rule.rank ? nextSorted[rule.rank - 1] : null;
+
+          cellDataMap.set(cellKey, {
+            rule, win: w, history, avgSet, avgRate, avgDiff, gassan, winR, nextPick
+          });
+
+          if (!history.length) {
+            return `<td class="ev-empty">-</td>`;
+          }
+
+          const cls = `${lvClass(avgRate)}${evSelectedCellKey === cellKey ? " selected" : ""}`;
+          return `<td class="ev-cell ${cls}" data-evcell="${cellKey}">` +
+            `<span class="ev-line ev-set">${avgSet !== null ? avgSet.toFixed(2) : "-"}</span>` +
+            `<span class="ev-line">${avgRate !== null ? avgRate.toFixed(1) + "%" : "-"}</span>` +
+            `<span class="ev-line">${gassan !== null ? "1/" + gassan.toFixed(1) : "-"}</span>` +
+            `<span class="ev-line">${winR !== null ? winR.toFixed(1) + "%" : "-"}</span>` +
+            `</td>`;
+        }).join("");
+
+        return `<tr><td class="ev-row-head">${rule.label}</td>${tds}</tr>`;
+      }).join("");
+
+      table.innerHTML = thead + `<tbody>${tbody}</tbody>`;
+
+      const renderEvDetail = (cellKey) => {
+        const dObj = cellDataMap.get(cellKey);
+        if (!dObj || !dObj.history.length) {
+          detailWrap.innerHTML = "";
+          return;
+        }
+        table.querySelectorAll("td.ev-cell").forEach(td => {
+          td.classList.toggle("selected", td.dataset.evcell === cellKey);
+        });
+        const diffCls = dObj.avgDiff === null ? "" : (dObj.avgDiff > 0 ? "val-pos" : "val-neg");
+        const nextHtml = dObj.nextPick
+          ? `<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:7px;padding:8px 10px;margin-bottom:10px;font-size:0.82rem;color:#78350f;">
+               <strong>${fmtJpDateWithDow(targetIso)} の該当台：#${dObj.nextPick.unit}番台</strong>
+               <span style="margin-left:6px;">（過去${dObj.win}日計: ボナ${dObj.nextPick.bonus}回 / ${dObj.nextPick.g.toLocaleString()}G${dObj.nextPick.diff !== null ? ` / ${dObj.nextPick.diff > 0 ? "+" : ""}${dObj.nextPick.diff.toLocaleString()}枚` : ""}）</span>
+             </div>`
+          : "";
+        detailWrap.innerHTML = `
+          <div class="rule-detail-card">
+            <h4>${dObj.rule.label}（過去${dObj.win}日）</h4>
+            <div class="rule-detail-sub">${machine} ／ ${dayModeLabel} ／ 検証件数: ${dObj.history.length}回（${getLookbackLabel(analysisLookbackDays)}）</div>
+            ${nextHtml}
+            <div class="adj-grid" style="margin-bottom:10px;">
+              <div class="adj-box"><div class="adj-label">平均期待設定</div><div class="adj-val">${dObj.avgSet !== null ? dObj.avgSet.toFixed(2) : "-"}</div></div>
+              <div class="adj-box"><div class="adj-label">平均機械割</div><div class="adj-val">${dObj.avgRate !== null ? dObj.avgRate.toFixed(1) + "%" : "-"}</div></div>
+              <div class="adj-box"><div class="adj-label">平均差枚</div><div class="adj-val ${diffCls}">${dObj.avgDiff !== null ? (dObj.avgDiff > 0 ? "+" : "") + dObj.avgDiff.toLocaleString() : "-"}</div></div>
+              <div class="adj-box"><div class="adj-label">合算確率</div><div class="adj-val">${dObj.gassan !== null ? "1/" + dObj.gassan.toFixed(1) : "-"}</div></div>
+              <div class="adj-box"><div class="adj-label">勝率（差枚>0）</div><div class="adj-val">${dObj.winR !== null ? dObj.winR.toFixed(1) + "%" : "-"}</div></div>
+            </div>
+            <div class="rule-detail-sec">直近${Math.min(10, dObj.history.length)}回の実績</div>
+            <div class="table-wrap" style="margin-bottom:0;">
+              <table class="summary">
+                <thead><tr><th>日付</th><th>台番号</th><th>差枚</th><th>機械割</th><th>回転数</th><th>期待設定</th></tr></thead>
+                <tbody>${dObj.history.slice(0, 10).map(er => {
+                  const p = parseIsoDate(er.date);
+                  const dCls = p.dow === 6 ? "color:var(--sat)" : (p.dow === 0 ? "color:var(--sun)" : "");
+                  const dc = er._diff === null ? "" : (er._diff > 0 ? "val-pos" : "val-neg");
+                  return `<tr>
+                    <td class="u-cell" style="${dCls}">${fmtShortDate(er.date)}</td>
+                    <td class="u-cell">${er.unit}</td>
+                    <td class="${dc}">${er._diff !== null ? (er._diff > 0 ? "+" : "") + er._diff.toLocaleString() : "-"}</td>
+                    <td>${er._rate !== null ? er._rate.toFixed(1) + "%" : "-"}</td>
+                    <td>${er._games !== null ? er._games.toLocaleString() : "-"}</td>
+                    <td>${er._setting !== null ? er._setting.toFixed(2) : "-"}</td>
+                  </tr>`;
+                }).join("")}</tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      };
+
+      table.onclick = (e) => {
+        const td = e.target.closest("td[data-evcell]");
+        if (!td) return;
+        evSelectedCellKey = td.dataset.evcell;
+        renderEvDetail(evSelectedCellKey);
+        detailWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      };
+
+      if (!evSelectedCellKey || !cellDataMap.has(evSelectedCellKey)) {
+        const firstKey = Array.from(cellDataMap.entries()).find(([, v]) => v.history.length > 0)?.[0] || "";
+        evSelectedCellKey = firstKey;
+      }
+      if (evSelectedCellKey) renderEvDetail(evSelectedCellKey);
+      else detailWrap.innerHTML = `<p class="help-note" style="text-align:center;">該当する過去データがありません。</p>`;
+    }
+
+    document.getElementById("aim-switcher").addEventListener("click", (e) => {
+      const btn = e.target.closest(".aim-switch-btn");
+      if (!btn) return;
+      setAimPane(btn.dataset.aimpane);
+    });
+
+    document.getElementById("ev-group-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest(".period-pill");
+      if (!btn) return;
+      evGroupFilter = btn.dataset.evgroup || "worst";
+      document.querySelectorAll("#ev-group-pills .period-pill").forEach(b => {
+        b.classList.toggle("active", b.dataset.evgroup === evGroupFilter);
+      });
+      evSelectedCellKey = "";
+      renderEvMatrix();
+    });
 
     document.getElementById("btn-run-aim").addEventListener("click", () => renderAimView(true));
     document.getElementById("aim-date").addEventListener("change", () => renderAimView(true));
