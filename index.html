@@ -1810,11 +1810,19 @@
         <div class="acc-body">
           <div class="form-row">
             <span class="form-label">店舗名</span>
-            <input type="text" class="form-control" id="manual-shop" list="shop-list" placeholder="例: やすだ西池袋6号店">
+            <select class="form-control" id="manual-shop"></select>
+          </div>
+          <div class="form-row" id="manual-shop-new-wrap" style="display:none;margin-top:-4px;">
+            <span class="form-label">新規店舗名</span>
+            <input type="text" class="form-control" id="manual-shop-new" placeholder="例: ○○店">
           </div>
           <div class="form-row">
             <span class="form-label">機種名</span>
-            <input type="text" class="form-control" id="manual-machine" list="machine-list" placeholder="例: ネオアイムジャグラーEX">
+            <select class="form-control" id="manual-machine"></select>
+          </div>
+          <div class="form-row" id="manual-machine-new-wrap" style="display:none;margin-top:-4px;">
+            <span class="form-label">新規機種名</span>
+            <input type="text" class="form-control" id="manual-machine-new" placeholder="例: ネオアイムジャグラーEX">
           </div>
           <div class="form-row">
             <span class="form-label">入力する日付</span>
@@ -1868,11 +1876,19 @@
           </p>
           <div class="form-row">
             <span class="form-label">追記先の店舗</span>
-            <input type="text" class="form-control" id="import-shop-name" list="shop-list" placeholder="例: ○○店（空欄なら選択中の店舗）">
+            <select class="form-control" id="import-shop-name"></select>
+          </div>
+          <div class="form-row" id="import-shop-new-wrap" style="display:none;margin-top:-4px;">
+            <span class="form-label">新規店舗名</span>
+            <input type="text" class="form-control" id="import-shop-new" placeholder="例: ○○店">
           </div>
           <div class="form-row">
             <span class="form-label">追記先の機種</span>
-            <input type="text" class="form-control" id="import-machine-name" list="machine-list" value="ネオアイムジャグラーEX">
+            <select class="form-control" id="import-machine-name"></select>
+          </div>
+          <div class="form-row" id="import-machine-new-wrap" style="display:none;margin-top:-4px;">
+            <span class="form-label">新規機種名</span>
+            <input type="text" class="form-control" id="import-machine-new" placeholder="例: ネオアイムジャグラーEX">
           </div>
           <div class="form-row">
             <span class="form-label">日付(表になければ)</span>
@@ -3600,6 +3616,59 @@
       return `${r.shop || ""}_${r.date}_${String(r.unit ?? "").trim()}`;
     }
 
+    const NEW_OPTION_VALUE = "__NEW__";
+
+    function populateSelectWithNew(selectEl, items, preferred, newLabel) {
+      if (!selectEl) return;
+      const prev = preferred || selectEl.value;
+      selectEl.innerHTML = items.map(x => `<option value="${x}">${x}</option>`).join("") +
+        `<option value="${NEW_OPTION_VALUE}">${newLabel}</option>`;
+      if (items.includes(prev)) selectEl.value = prev;
+      else if (items.length) selectEl.value = items[0];
+      else selectEl.value = NEW_OPTION_VALUE;
+    }
+
+    function getValueOrNew(selectId, newInputId) {
+      const sel = document.getElementById(selectId);
+      const inp = document.getElementById(newInputId);
+      if (!sel) return "";
+      if (sel.value === NEW_OPTION_VALUE) return inp ? inp.value.trim() : "";
+      return sel.value.trim();
+    }
+
+    function toggleNewInput(selectId, wrapId) {
+      const sel = document.getElementById(selectId);
+      const wrap = document.getElementById(wrapId);
+      if (!sel || !wrap) return;
+      wrap.style.display = sel.value === NEW_OPTION_VALUE ? "flex" : "none";
+    }
+
+    function getMachineOptionsForShop(shop) {
+      const shopMachines = shop ? Array.from(new Set(getRowsForShop(shop).map(r => r.machine).filter(Boolean))) : [];
+      const specMachines = Object.keys(OFFICIAL_SPECS);
+      const allMachines = Array.from(new Set(allRows.map(r => r.machine).filter(Boolean)));
+      return Array.from(new Set([...shopMachines, ...allMachines, ...specMachines]));
+    }
+
+    function syncDataTabSelectors(preferredShop, preferredMachine) {
+      const shops = Array.from(new Set(allRows.map(r => r.shop).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ja"));
+      const fallbackShop = preferredShop || getSelectedShop() || shops[0] || "";
+      const fallbackMachine = preferredMachine || document.getElementById("cond-machine").value || "";
+
+      populateSelectWithNew(document.getElementById("manual-shop"), shops, fallbackShop, "＋ 新しい店舗を入力...");
+      populateSelectWithNew(document.getElementById("import-shop-name"), shops, fallbackShop, "＋ 新しい店舗を入力...");
+
+      const mShop = getValueOrNew("manual-shop", "manual-shop-new");
+      const iShop = getValueOrNew("import-shop-name", "import-shop-new");
+      populateSelectWithNew(document.getElementById("manual-machine"), getMachineOptionsForShop(mShop), fallbackMachine, "＋ 新しい機種を入力...");
+      populateSelectWithNew(document.getElementById("import-machine-name"), getMachineOptionsForShop(iShop), fallbackMachine, "＋ 新しい機種を入力...");
+
+      toggleNewInput("manual-shop", "manual-shop-new-wrap");
+      toggleNewInput("manual-machine", "manual-machine-new-wrap");
+      toggleNewInput("import-shop-name", "import-shop-new-wrap");
+      toggleNewInput("import-machine-name", "import-machine-new-wrap");
+    }
+
     function updateDatalists() {
       let sList = document.getElementById("shop-list");
       if (!sList) {
@@ -3692,14 +3761,7 @@
       // Sync manual entry defaults
       const activeShop = getSelectedShop();
       const activeMachine = document.getElementById("cond-machine").value;
-      const ms = document.getElementById("manual-shop");
-      if (ms && !ms.value) ms.value = activeShop;
-      const mm = document.getElementById("manual-machine");
-      if (mm && !mm.value) mm.value = activeMachine;
-      const is = document.getElementById("import-shop-name");
-      if (is && !is.value) is.value = activeShop;
-      const im = document.getElementById("import-machine-name");
-      if (im && !im.value) im.value = activeMachine;
+      syncDataTabSelectors(activeShop, activeMachine);
 
       // Day dropdown
       const daySel = document.getElementById("cond-day");
@@ -4154,10 +4216,7 @@
       updateDateRangeForShop();
       const s = getSelectedShop();
       const m = document.getElementById("cond-machine").value;
-      document.getElementById("manual-shop").value = s;
-      document.getElementById("manual-machine").value = m;
-      document.getElementById("import-shop-name").value = s;
-      document.getElementById("import-machine-name").value = m;
+      syncDataTabSelectors(s, m);
       runAll();
       if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
       if (document.getElementById("view-data").classList.contains("active")) renderManualEntry();
@@ -4922,8 +4981,8 @@
     }
 
     function renderManualEntry() {
-      const shop = document.getElementById("manual-shop").value.trim() || getSelectedShop();
-      const machine = document.getElementById("manual-machine").value.trim() || document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
+      const shop = getValueOrNew("manual-shop", "manual-shop-new") || getSelectedShop();
+      const machine = getValueOrNew("manual-machine", "manual-machine-new") || document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
       const missing = getMissingDates(shop, machine);
       const mWrap = document.getElementById("missing-dates-wrap");
       if (missing.length) {
@@ -4968,8 +5027,26 @@
       inp.value = "";
     });
 
-    document.getElementById("manual-shop").addEventListener("change", renderManualEntry);
-    document.getElementById("manual-machine").addEventListener("change", renderManualEntry);
+    document.getElementById("manual-shop").addEventListener("change", () => {
+      toggleNewInput("manual-shop", "manual-shop-new-wrap");
+      const mShop = getValueOrNew("manual-shop", "manual-shop-new");
+      populateSelectWithNew(document.getElementById("manual-machine"), getMachineOptionsForShop(mShop), document.getElementById("manual-machine").value, "＋ 新しい機種を入力...");
+      toggleNewInput("manual-machine", "manual-machine-new-wrap");
+      renderManualEntry();
+    });
+    document.getElementById("manual-machine").addEventListener("change", () => {
+      toggleNewInput("manual-machine", "manual-machine-new-wrap");
+      renderManualEntry();
+    });
+    document.getElementById("import-shop-name").addEventListener("change", () => {
+      toggleNewInput("import-shop-name", "import-shop-new-wrap");
+      const iShop = getValueOrNew("import-shop-name", "import-shop-new");
+      populateSelectWithNew(document.getElementById("import-machine-name"), getMachineOptionsForShop(iShop), document.getElementById("import-machine-name").value, "＋ 新しい機種を入力...");
+      toggleNewInput("import-machine-name", "import-machine-new-wrap");
+    });
+    document.getElementById("import-machine-name").addEventListener("change", () => {
+      toggleNewInput("import-machine-name", "import-machine-new-wrap");
+    });
 
     document.getElementById("missing-dates-wrap").addEventListener("click", e => {
       const btn = e.target.closest("button[data-mdate]");
@@ -4995,8 +5072,8 @@
         msg.textContent = "日付を選択してください。";
         return;
       }
-      const shop = document.getElementById("manual-shop").value.trim() || getSelectedShop() || "新規店舗";
-      const machine = document.getElementById("manual-machine").value.trim() || "ネオアイムジャグラーEX";
+      const shop = getValueOrNew("manual-shop", "manual-shop-new") || getSelectedShop() || "新規店舗";
+      const machine = getValueOrNew("manual-machine", "manual-machine-new") || "ネオアイムジャグラーEX";
       const savedRows = [];
       document.querySelectorAll("#manual-entry-table tbody tr[data-munit]").forEach(tr => {
         const unit = tr.dataset.munit;
@@ -5192,8 +5269,8 @@
       if (!raw) return;
       const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const added = [];
-      const shop = document.getElementById("import-shop-name").value.trim() || getSelectedShop() || "新規店舗";
-      const machine = document.getElementById("import-machine-name").value.trim() || document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
+      const shop = getValueOrNew("import-shop-name", "import-shop-new") || getSelectedShop() || "新規店舗";
+      const machine = getValueOrNew("import-machine-name", "import-machine-new") || document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
       const defaultDate = document.getElementById("import-default-date").value;
 
       for (const line of lines) {
