@@ -1034,9 +1034,14 @@
                   <option value="">すべて</option>
                 </select>
               </div>
-              <label class="chk-chip">
-                <input type="checkbox" id="cond-zorome-date"> 月と日がゾロ目となる日を条件とする
-              </label>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                <label class="chk-chip">
+                  <input type="checkbox" id="cond-zorome-date"> 月と日がゾロ目となる日を条件とする
+                </label>
+                <label class="chk-chip">
+                  <input type="checkbox" id="cond-zorome-day"> 日付がゾロ目の日（11日・22日）を条件とする
+                </label>
+              </div>
             </div>
           </div>
 
@@ -3782,6 +3787,7 @@
       const dowFilter = document.getElementById("cond-weekday").value;
       const dayFilter = document.getElementById("cond-day").value;
       const zoromeDate = document.getElementById("cond-zorome-date").checked;
+      const zoromeDay = document.getElementById("cond-zorome-day").checked;
 
       const filtered = [];
       for (const r of allRows) {
@@ -3793,7 +3799,11 @@
         if (dSuffix !== "" && (d % 10) !== Number(dSuffix)) continue;
         if (dowFilter !== "" && dow !== Number(dowFilter)) continue;
         if (dayFilter !== "" && d !== Number(dayFilter)) continue;
-        if (zoromeDate && m !== d) continue;
+        if (zoromeDate || zoromeDay) {
+          const isDateZoro = zoromeDate && m === d;
+          const isDayZoro = zoromeDay && (d === 11 || d === 22);
+          if (!isDateZoro && !isDayZoro) continue;
+        }
         const uStr = String(r.unit ?? "").trim();
         if (selectedUnitSuffixes.size > 0) {
           const isZoro = uStr.length >= 2 && /^(\d)\1+$/.test(uStr);
