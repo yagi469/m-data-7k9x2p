@@ -5119,7 +5119,9 @@
         unitVote.get(item.nextPick.unit).push(`★${ruleName}`);
       });
 
-      // 1) 直近5日・3日・2日のワースト系（期待値表TOP5と重複しないもの）
+      // 期待値表TOP5が取得できた場合はそれのみ表示（0件時のみ従来のルールをフォールバック）
+      if (evTop5.length === 0) {
+      // 1) 直近5日・3日・2日のワースト系
       const w5 = activeUnitsList.map(u => sumWindow(u, 5)).filter(x => x.days > 0);
       const w3 = activeUnitsList.map(u => sumWindow(u, 3)).filter(x => x.days > 0);
       const w2 = activeUnitsList.map(u => sumWindow(u, 2)).filter(x => x.days > 0);
@@ -5202,6 +5204,7 @@
           addRule(`${dayModeShort} ボナワースト1 (直近3回)`, [worstB.unit], `3回計 ${worstB.bonus}回 / ${worstB.g.toLocaleString()}G`, null);
         }
       }
+      } // end fallback if (evTop5.length === 0)
 
       // 各ルールの過去実績を計算
       const enrichedRules = ruleHits.map(h => ({ ...h, bt: h.precomputedBt || calcRuleBacktest(h.btSpec) }));
