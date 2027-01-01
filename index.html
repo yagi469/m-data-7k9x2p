@@ -245,6 +245,31 @@
       font-family: inherit;
     }
 
+    .period-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      flex: 1;
+    }
+
+    .period-pill {
+      padding: 5px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 999px;
+      background: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #4b5563;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .period-pill.active {
+      background: var(--gold);
+      border-color: var(--gold-dark);
+      color: #fff;
+    }
+
     .chip-group {
       display: flex;
       flex-wrap: wrap;
@@ -949,19 +974,22 @@
             <span class="form-label">機種選択</span>
             <select class="form-control" id="cond-machine"></select>
           </div>
-          <div class="form-row" style="margin-top:-4px;">
-            <span class="form-label"></span>
-            <label class="chk-chip" style="font-size:0.78rem;flex:1;justify-content:flex-start;">
-              <input type="checkbox" id="cond-merge-by-unit" checked>
-              台番号が同じなら同一機種として分析（入替・増減台を統合）
-            </label>
-          </div>
           <div class="form-row">
             <span class="form-label">期間選択</span>
             <div class="date-range">
               <input type="date" id="cond-start">
               <span>〜</span>
               <input type="date" id="cond-end">
+            </div>
+          </div>
+          <div class="form-row">
+            <span class="form-label">分析対象期間</span>
+            <div class="period-pills" id="cond-period-pills">
+              <button type="button" class="period-pill active" data-period="all">全期間</button>
+              <button type="button" class="period-pill" data-period="90">直近90日</button>
+              <button type="button" class="period-pill" data-period="120">直近120日</button>
+              <button type="button" class="period-pill" data-period="150">直近150日</button>
+              <button type="button" class="period-pill" data-period="180">直近180日</button>
             </div>
           </div>
 
@@ -1264,6 +1292,16 @@
           <div class="form-row">
             <span class="form-label">対象日</span>
             <input type="date" class="form-control" id="aim-date" value="2027-01-01">
+          </div>
+          <div class="form-row">
+            <span class="form-label">分析対象期間</span>
+            <select class="form-control" id="aim-lookback">
+              <option value="all" selected>全期間</option>
+              <option value="90">直近90日</option>
+              <option value="120">直近120日</option>
+              <option value="150">直近150日</option>
+              <option value="180">直近180日</option>
+            </select>
           </div>
           <div id="aim-date-info" class="help-note" style="font-size:0.84rem;color:#374151;font-weight:700;margin-bottom:8px;"></div>
           <button class="btn-run" style="margin-top:4px;" id="btn-run-aim">▶ この日の狙い目を表示</button>
@@ -1810,19 +1848,11 @@
         <div class="acc-body">
           <div class="form-row">
             <span class="form-label">店舗名</span>
-            <select class="form-control" id="manual-shop"></select>
-          </div>
-          <div class="form-row" id="manual-shop-new-wrap" style="display:none;margin-top:-4px;">
-            <span class="form-label">新規店舗名</span>
-            <input type="text" class="form-control" id="manual-shop-new" placeholder="例: ○○店">
+            <input type="text" class="form-control" id="manual-shop" list="shop-list" placeholder="例: やすだ西池袋6号店">
           </div>
           <div class="form-row">
             <span class="form-label">機種名</span>
-            <select class="form-control" id="manual-machine"></select>
-          </div>
-          <div class="form-row" id="manual-machine-new-wrap" style="display:none;margin-top:-4px;">
-            <span class="form-label">新規機種名</span>
-            <input type="text" class="form-control" id="manual-machine-new" placeholder="例: ネオアイムジャグラーEX">
+            <input type="text" class="form-control" id="manual-machine" list="machine-list" placeholder="例: ネオアイムジャグラーEX">
           </div>
           <div class="form-row">
             <span class="form-label">入力する日付</span>
@@ -1876,19 +1906,11 @@
           </p>
           <div class="form-row">
             <span class="form-label">追記先の店舗</span>
-            <select class="form-control" id="import-shop-name"></select>
-          </div>
-          <div class="form-row" id="import-shop-new-wrap" style="display:none;margin-top:-4px;">
-            <span class="form-label">新規店舗名</span>
-            <input type="text" class="form-control" id="import-shop-new" placeholder="例: ○○店">
+            <input type="text" class="form-control" id="import-shop-name" list="shop-list" placeholder="例: ○○店（空欄なら選択中の店舗）">
           </div>
           <div class="form-row">
             <span class="form-label">追記先の機種</span>
-            <select class="form-control" id="import-machine-name"></select>
-          </div>
-          <div class="form-row" id="import-machine-new-wrap" style="display:none;margin-top:-4px;">
-            <span class="form-label">新規機種名</span>
-            <input type="text" class="form-control" id="import-machine-new" placeholder="例: ネオアイムジャグラーEX">
+            <input type="text" class="form-control" id="import-machine-name" list="machine-list" value="ネオアイムジャグラーEX">
           </div>
           <div class="form-row">
             <span class="form-label">日付(表になければ)</span>
@@ -3616,59 +3638,6 @@
       return `${r.shop || ""}_${r.date}_${String(r.unit ?? "").trim()}`;
     }
 
-    const NEW_OPTION_VALUE = "__NEW__";
-
-    function populateSelectWithNew(selectEl, items, preferred, newLabel) {
-      if (!selectEl) return;
-      const prev = preferred || selectEl.value;
-      selectEl.innerHTML = items.map(x => `<option value="${x}">${x}</option>`).join("") +
-        `<option value="${NEW_OPTION_VALUE}">${newLabel}</option>`;
-      if (items.includes(prev)) selectEl.value = prev;
-      else if (items.length) selectEl.value = items[0];
-      else selectEl.value = NEW_OPTION_VALUE;
-    }
-
-    function getValueOrNew(selectId, newInputId) {
-      const sel = document.getElementById(selectId);
-      const inp = document.getElementById(newInputId);
-      if (!sel) return "";
-      if (sel.value === NEW_OPTION_VALUE) return inp ? inp.value.trim() : "";
-      return sel.value.trim();
-    }
-
-    function toggleNewInput(selectId, wrapId) {
-      const sel = document.getElementById(selectId);
-      const wrap = document.getElementById(wrapId);
-      if (!sel || !wrap) return;
-      wrap.style.display = sel.value === NEW_OPTION_VALUE ? "flex" : "none";
-    }
-
-    function getMachineOptionsForShop(shop) {
-      const shopMachines = shop ? Array.from(new Set(getRowsForShop(shop).map(r => r.machine).filter(Boolean))) : [];
-      const specMachines = Object.keys(OFFICIAL_SPECS);
-      const allMachines = Array.from(new Set(allRows.map(r => r.machine).filter(Boolean)));
-      return Array.from(new Set([...shopMachines, ...allMachines, ...specMachines]));
-    }
-
-    function syncDataTabSelectors(preferredShop, preferredMachine) {
-      const shops = Array.from(new Set(allRows.map(r => r.shop).filter(Boolean))).sort((a, b) => a.localeCompare(b, "ja"));
-      const fallbackShop = preferredShop || getSelectedShop() || shops[0] || "";
-      const fallbackMachine = preferredMachine || document.getElementById("cond-machine").value || "";
-
-      populateSelectWithNew(document.getElementById("manual-shop"), shops, fallbackShop, "＋ 新しい店舗を入力...");
-      populateSelectWithNew(document.getElementById("import-shop-name"), shops, fallbackShop, "＋ 新しい店舗を入力...");
-
-      const mShop = getValueOrNew("manual-shop", "manual-shop-new");
-      const iShop = getValueOrNew("import-shop-name", "import-shop-new");
-      populateSelectWithNew(document.getElementById("manual-machine"), getMachineOptionsForShop(mShop), fallbackMachine, "＋ 新しい機種を入力...");
-      populateSelectWithNew(document.getElementById("import-machine-name"), getMachineOptionsForShop(iShop), fallbackMachine, "＋ 新しい機種を入力...");
-
-      toggleNewInput("manual-shop", "manual-shop-new-wrap");
-      toggleNewInput("manual-machine", "manual-machine-new-wrap");
-      toggleNewInput("import-shop-name", "import-shop-new-wrap");
-      toggleNewInput("import-machine-name", "import-machine-new-wrap");
-    }
-
     function updateDatalists() {
       let sList = document.getElementById("shop-list");
       if (!sList) {
@@ -3698,48 +3667,51 @@
       if (machines.includes(prev)) machineSel.value = prev;
     }
 
-    function isMergeByUnitEnabled() {
-      const el = document.getElementById("cond-merge-by-unit");
-      return el ? el.checked : false;
+    let analysisLookbackDays = "all";
+
+    function addDaysIso(iso, delta) {
+      const p = parseIsoDate(iso);
+      const dt = new Date(p.y, p.m - 1, p.d + delta);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
     }
 
-    function getUnitSetForMachine(shop, machine) {
-      const set = new Set();
-      for (const r of allRows) {
-        if (shop && r.shop !== shop) continue;
-        if (!machine || r.machine === machine) {
-          const u = String(r.unit ?? "").trim();
-          if (u) set.add(u);
-        }
-      }
-      return set;
+    function getLookbackLabel(val = analysisLookbackDays) {
+      return val === "all" ? "全期間" : `直近${val}日`;
     }
 
-    function getRowsForShopAndMachine(shop, machine) {
-      const merge = isMergeByUnitEnabled() && !!machine;
-      const unitSet = merge ? getUnitSetForMachine(shop, machine) : null;
-      return allRows.filter(r => {
-        if (shop && r.shop !== shop) return false;
-        if (!machine) return true;
-        if (r.machine === machine) return true;
-        if (merge && unitSet.has(String(r.unit ?? "").trim())) return true;
-        return false;
+    function getLookbackStart(latestIso, minIso, val = analysisLookbackDays) {
+      if (!latestIso || val === "all") return minIso || "";
+      const n = Number(val);
+      if (!Number.isFinite(n) || n <= 0) return minIso || "";
+      const start = addDaysIso(latestIso, -(n - 1));
+      return minIso && start < minIso ? minIso : start;
+    }
+
+    function syncLookbackUI() {
+      document.querySelectorAll("#cond-period-pills .period-pill").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.period === String(analysisLookbackDays));
       });
+      const sel = document.getElementById("aim-lookback");
+      if (sel && sel.value !== String(analysisLookbackDays)) {
+        sel.value = String(analysisLookbackDays);
+      }
     }
 
     function updateDateRangeForShop() {
       const shop = getSelectedShop();
       const machine = document.getElementById("cond-machine").value;
-      const dates = Array.from(new Set(getRowsForShopAndMachine(shop, machine).map(r => r.date).filter(Boolean))).sort();
+      const dates = Array.from(new Set(getRowsForShop(shop).filter(r => !machine || r.machine === machine).map(r => r.date).filter(Boolean))).sort();
       if (dates.length) {
-        document.getElementById("cond-start").value = dates[0];
-        document.getElementById("cond-end").value = dates[dates.length - 1];
-        document.getElementById("latest-date-badge").textContent = "最新データ: " + fmtJpDateWithDow(dates[dates.length - 1]);
+        const latest = dates[dates.length - 1];
+        document.getElementById("cond-start").value = getLookbackStart(latest, dates[0], analysisLookbackDays);
+        document.getElementById("cond-end").value = latest;
+        document.getElementById("latest-date-badge").textContent = "最新データ: " + fmtJpDateWithDow(latest);
       } else {
         document.getElementById("cond-start").value = "";
         document.getElementById("cond-end").value = "";
         document.getElementById("latest-date-badge").textContent = "最新データ: -";
       }
+      syncLookbackUI();
     }
 
     function initControls(preferredShop, preferredMachine) {
@@ -3761,7 +3733,14 @@
       // Sync manual entry defaults
       const activeShop = getSelectedShop();
       const activeMachine = document.getElementById("cond-machine").value;
-      syncDataTabSelectors(activeShop, activeMachine);
+      const ms = document.getElementById("manual-shop");
+      if (ms && !ms.value) ms.value = activeShop;
+      const mm = document.getElementById("manual-machine");
+      if (mm && !mm.value) mm.value = activeMachine;
+      const is = document.getElementById("import-shop-name");
+      if (is && !is.value) is.value = activeShop;
+      const im = document.getElementById("import-machine-name");
+      if (im && !im.value) im.value = activeMachine;
 
       // Day dropdown
       const daySel = document.getElementById("cond-day");
@@ -3805,8 +3784,9 @@
       const zoromeDate = document.getElementById("cond-zorome-date").checked;
 
       const filtered = [];
-      const sourceRows = getRowsForShopAndMachine(shop, machine);
-      for (const r of sourceRows) {
+      for (const r of allRows) {
+        if (shop && r.shop !== shop) continue;
+        if (machine && r.machine !== machine) continue;
         if (start && r.date < start) continue;
         if (end && r.date > end) continue;
         const { m, d, dow } = parseIsoDate(r.date);
@@ -3854,11 +3834,7 @@
         filtered
       };
 
-      const mergedMachines = new Set(filtered.map(r => r.machine).filter(Boolean));
-      const bcLabel = (isMergeByUnitEnabled() && machine && mergedMachines.size > 1)
-        ? `${machine} (台番統合)`
-        : (machine || "-");
-      document.getElementById("bc-machine").textContent = bcLabel;
+      document.getElementById("bc-machine").textContent = machine || "-";
       const dispShop = shop || filtered[0]?.shop || allRows[0]?.shop || "店舗";
       document.getElementById("bc-store").textContent = dispShop;
       document.getElementById("store-banner-name").textContent = dispShop;
@@ -4027,7 +4003,9 @@
       const shop = getSelectedShop();
       const machine = document.getElementById("cond-machine").value;
       const fullLookup = new Map();
-      for (const r of getRowsForShopAndMachine(shop, machine)) {
+      for (const r of allRows) {
+        if (shop && r.shop !== shop) continue;
+        if (machine && r.machine !== machine) continue;
         fullLookup.set(r.date + "_" + String(r.unit ?? "").trim(), enrichRow(r));
       }
 
@@ -4216,7 +4194,10 @@
       updateDateRangeForShop();
       const s = getSelectedShop();
       const m = document.getElementById("cond-machine").value;
-      syncDataTabSelectors(s, m);
+      document.getElementById("manual-shop").value = s;
+      document.getElementById("manual-machine").value = m;
+      document.getElementById("import-shop-name").value = s;
+      document.getElementById("import-machine-name").value = m;
       runAll();
       if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
       if (document.getElementById("view-data").classList.contains("active")) renderManualEntry();
@@ -4227,15 +4208,25 @@
       updateDateRangeForShop();
       runAll();
       if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
-      if (document.getElementById("view-data").classList.contains("active")) renderManualEntry();
     });
 
-    document.getElementById("cond-merge-by-unit").addEventListener("change", () => {
+    document.getElementById("cond-period-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest(".period-pill");
+      if (!btn) return;
+      analysisLookbackDays = btn.dataset.period || "all";
       matrixPage = 0;
       updateDateRangeForShop();
       runAll();
       if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
-      if (document.getElementById("view-data").classList.contains("active")) renderManualEntry();
+    });
+
+    document.getElementById("cond-start").addEventListener("change", () => {
+      analysisLookbackDays = "custom";
+      document.querySelectorAll("#cond-period-pills .period-pill").forEach(btn => btn.classList.remove("active"));
+    });
+    document.getElementById("cond-end").addEventListener("change", () => {
+      analysisLookbackDays = "custom";
+      document.querySelectorAll("#cond-period-pills .period-pill").forEach(btn => btn.classList.remove("active"));
     });
 
     document.getElementById("btn-prev-30").addEventListener("click", () => {
@@ -4295,14 +4286,20 @@
       const shop = getSelectedShop();
       const machine = document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
 
-      const mRows = getRowsForShopAndMachine(shop, machine).map(enrichRow);
-      const dates = Array.from(new Set(mRows.map(r => r.date))).sort();
-      const lookup = new Map(mRows.map(r => [r.date + "_" + String(r.unit).trim(), r]));
+      const allMRows = allRows.filter(r => (!shop || r.shop === shop) && (!machine || r.machine === machine)).map(enrichRow);
+      const dates = Array.from(new Set(allMRows.map(r => r.date))).sort();
+      const lookup = new Map(allMRows.map(r => [r.date + "_" + String(r.unit).trim(), r]));
       const byDate = new Map();
-      for (const r of mRows) {
+      for (const r of allMRows) {
         if (!byDate.has(r.date)) byDate.set(r.date, []);
         byDate.get(r.date).push(r);
       }
+      const selectedAimDate = document.getElementById("aim-date").value;
+      const latestDate = dates[dates.length - 1];
+      const btRefDates = selectedAimDate ? dates.filter(dt => dt <= selectedAimDate) : dates;
+      const btRefLatest = btRefDates[btRefDates.length - 1] || latestDate;
+      const btLookbackStart = (analysisLookbackDays === "custom") ? (document.getElementById("cond-start").value || "") : getLookbackStart(btRefLatest, dates[0], analysisLookbackDays);
+      const btDates = btLookbackStart ? dates.filter(dt => dt >= btLookbackStart) : dates;
 
       const addDays = (iso, delta) => {
         const p = parseIsoDate(iso);
@@ -4362,7 +4359,7 @@
         return stats[rank - 1];
       };
 
-      const targetDates = dates.filter(matchRule).reverse();
+      const targetDates = btDates.filter(matchRule).reverse();
       const history = [];
       for (const td of targetDates) {
         const dayRows = byDate.get(td) || [];
@@ -4388,11 +4385,9 @@
         setting_desc: `期待設定ベスト${rank}`
       };
       document.getElementById("bt-table-title").textContent =
-        `この狙い方の直近実績：${metricLabels[metric]}（${win}日）`;
+        `この狙い方の直近実績：${metricLabels[metric]}（${win}日） / 分析対象: ${getLookbackLabel(analysisLookbackDays)}`;
 
       // 次回の推奨台（選択中の対象日 #aim-date を基準に直近win日から算出）
-      const selectedAimDate = document.getElementById("aim-date").value;
-      const latestDate = dates[dates.length - 1];
       const nextDateIso = selectedAimDate || (latestDate ? addDays(latestDate, 1) : "");
       const activeUnits = latestDate ? (byDate.get(latestDate) || []).map(r => String(r.unit).trim()) : [];
       const nextPick = nextDateIso ? pickUnit(nextDateIso, activeUnits) : null;
@@ -4471,15 +4466,31 @@
         `対象日: ${fmtJpDateWithDow(targetIso)} ／ ${tSuffix}のつく日（前日: ${fmtJpDateWithDow(prev1Iso)}）`;
 
       const shop = getSelectedShop();
-      const mRows = getRowsForShopAndMachine(shop, machine).map(enrichRow);
-      const lookup = new Map(mRows.map(r => [r.date + "_" + String(r.unit).trim(), r]));
-      const allDates = Array.from(new Set(mRows.map(r => r.date))).sort();
+      const allMRows = allRows.filter(r => (!shop || r.shop === shop) && (!machine || r.machine === machine)).map(enrichRow);
+      const lookup = new Map(allMRows.map(r => [r.date + "_" + String(r.unit).trim(), r]));
+      const allDates = Array.from(new Set(allMRows.map(r => r.date))).sort();
       const latestDate = allDates[allDates.length - 1];
-      const activeUnitsList = Array.from(new Set(mRows.filter(r => r.date === latestDate).map(r => String(r.unit).trim()))).sort((a, b) => Number(a) - Number(b));
+      const prevDatesStrictlyBefore = allDates.filter(dt => dt < targetIso);
+      const refLatestDate = prevDatesStrictlyBefore[prevDatesStrictlyBefore.length - 1] || latestDate;
+      const lookbackStart = (analysisLookbackDays === "custom")
+        ? (document.getElementById("cond-start").value || "")
+        : getLookbackStart(refLatestDate, allDates[0], analysisLookbackDays);
+      const lookbackEnd = (analysisLookbackDays === "custom")
+        ? (document.getElementById("cond-end").value || refLatestDate)
+        : refLatestDate;
+      const mRows = allMRows.filter(r => (!lookbackStart || r.date >= lookbackStart) && (!lookbackEnd || r.date <= lookbackEnd));
+      const statDates = Array.from(new Set(mRows.map(r => r.date))).sort();
+      const periodLabel = analysisLookbackDays === "custom"
+        ? (statDates.length ? `${fmtShortDate(statDates[0])}〜${fmtShortDate(statDates[statDates.length - 1])}` : "カスタム")
+        : getLookbackLabel(analysisLookbackDays);
+
+      document.getElementById("aim-date-info").textContent =
+        `対象日: ${fmtJpDateWithDow(targetIso)} ／ ${tSuffix}のつく日（分析期間: ${periodLabel}・${statDates.length}日分）`;
+
+      const activeUnitsList = Array.from(new Set(allMRows.filter(r => r.date === latestDate).map(r => String(r.unit).trim()))).sort((a, b) => Number(a) - Number(b));
       const activeUnitSet = new Set(activeUnitsList);
 
       // --- ルール別・当日の該当台リスト生成 ---
-      const prevDatesStrictlyBefore = allDates.filter(dt => dt < targetIso);
       const sumWindow = (unit, win) => {
         const pds = prevDatesStrictlyBefore.slice(-win);
         let g = 0, b = 0, rg = 0, bonus = 0, diff = 0, dc = 0, sSum = 0, sCnt = 0, days = 0;
@@ -4513,13 +4524,13 @@
         }
       };
 
-      // 狙い方ごとの過去実績（同じ末尾の日ベース）を算出するヘルパー
+      // 狙い方ごとの過去実績（同じ末尾の日ベース・選択中の分析対象期間内）を算出するヘルパー
       const calcRuleBacktest = (btSpec) => {
         if (!btSpec) return { history: [], avgD: null, avgRate: null, winR: null, avgSet: null, count: 0 };
-        const sufDates = prevDatesStrictlyBefore.filter(dt => parseIsoDate(dt).d % 10 === tSuffix).reverse();
+        const sufDates = statDates.filter(dt => dt < targetIso && parseIsoDate(dt).d % 10 === tSuffix).reverse();
         const history = [];
         for (const td of sufDates) {
-          const tdUnits = Array.from(new Set(mRows.filter(r => r.date === td).map(r => String(r.unit).trim())));
+          const tdUnits = Array.from(new Set(allMRows.filter(r => r.date === td).map(r => String(r.unit).trim())));
           if (!tdUnits.length) continue;
           const tdPrevDates = allDates.filter(dt => dt < td).slice(-(btSpec.win || 5));
           if (!tdPrevDates.length) continue;
@@ -4599,7 +4610,7 @@
       // 2) 前日良挙動の隣（直近取得日 prev1Iso or latestDate<=prev1Iso）
       const lastPrevDate = prevDatesStrictlyBefore[prevDatesStrictlyBefore.length - 1];
       if (lastPrevDate) {
-        const prevDayRows = mRows.filter(r => r.date === lastPrevDate);
+        const prevDayRows = allMRows.filter(r => r.date === lastPrevDate);
         const hi4Units = prevDayRows.filter(r => r._setting !== null && r._setting >= 4.0);
         if (hi4Units.length) {
           const lefts = [...new Set(hi4Units.map(r => String(Number(r.unit) - 1)).filter(u => activeUnitSet.has(u)))];
@@ -4859,11 +4870,11 @@
         let score = 50;
         const tags = [];
 
-        // 1) 台自体の3ヶ月平均差枚 & 合算
+        // 1) 台自体の期間平均差枚 & 合算
         if (st.avgD !== null) {
           score += Math.max(-18, Math.min(18, Math.round(st.avgD / 18)));
-          if (st.avgD >= 100) tags.push({ t: `3ヶ月平均 +${st.avgD}枚`, c: "good" });
-          else if (st.avgD <= -80) tags.push({ t: `3ヶ月平均 ${st.avgD}枚`, c: "bad" });
+          if (st.avgD >= 100) tags.push({ t: `${periodLabel}平均 +${st.avgD}枚`, c: "good" });
+          else if (st.avgD <= -80) tags.push({ t: `${periodLabel}平均 ${st.avgD}枚`, c: "bad" });
         }
         if (st.gassanNum !== null) {
           if (st.gassanNum <= 146) { score += 8; tags.push({ t: `合算 1/${st.gassanNum.toFixed(1)}`, c: "good" }); }
@@ -4916,7 +4927,7 @@
             <span class="rank-score">スコア ${item.score}</span>
           </div>
           <div style="font-size:0.78rem;color:#4b5563;">
-            3ヶ月実績: ${item.st.avgG.toLocaleString()}G ／ 平均差枚 ${item.st.avgD !== null ? (item.st.avgD > 0 ? "+" : "") + item.st.avgD + "枚" : "-"} ／ 合算 ${item.st.gassanNum ? "1/" + item.st.gassanNum.toFixed(1) : "-"} ／ 勝率 ${item.st.winR !== null ? item.st.winR.toFixed(1) + "%" : "-"}
+            ${periodLabel}実績: ${item.st.avgG.toLocaleString()}G ／ 平均差枚 ${item.st.avgD !== null ? (item.st.avgD > 0 ? "+" : "") + item.st.avgD + "枚" : "-"} ／ 合算 ${item.st.gassanNum ? "1/" + item.st.gassanNum.toFixed(1) : "-"} ／ 勝率 ${item.st.winR !== null ? item.st.winR.toFixed(1) + "%" : "-"}
           </div>
           <div class="rank-tags">
             ${item.tags.map(tg => `<span class="rtag ${tg.c}">${tg.t}</span>`).join("")}
@@ -4927,6 +4938,13 @@
 
     document.getElementById("btn-run-aim").addEventListener("click", () => renderAimView(true));
     document.getElementById("aim-date").addEventListener("change", () => renderAimView(true));
+    document.getElementById("aim-lookback").addEventListener("change", (e) => {
+      analysisLookbackDays = e.target.value || "all";
+      matrixPage = 0;
+      updateDateRangeForShop();
+      runAll();
+      renderAimView(false);
+    });
     document.getElementById("btn-run-bt").addEventListener("click", renderBacktest);
     document.getElementById("bt-day-rule").addEventListener("change", renderBacktest);
     document.getElementById("bt-metric").addEventListener("change", renderBacktest);
@@ -4950,7 +4968,7 @@
 
     // 1日分データの手入力・編集（他店舗対応・欠損日クイック選択付き）
     function getMissingDates(shop, machine) {
-      const mDates = Array.from(new Set(getRowsForShopAndMachine(shop, machine).map(r => r.date))).sort();
+      const mDates = Array.from(new Set(allRows.filter(r => (!shop || r.shop === shop) && (!machine || r.machine === machine)).map(r => r.date))).sort();
       if (mDates.length < 2) return [];
       const set = new Set(mDates);
       const missing = [];
@@ -4981,8 +4999,8 @@
     }
 
     function renderManualEntry() {
-      const shop = getValueOrNew("manual-shop", "manual-shop-new") || getSelectedShop();
-      const machine = getValueOrNew("manual-machine", "manual-machine-new") || document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
+      const shop = document.getElementById("manual-shop").value.trim() || getSelectedShop();
+      const machine = document.getElementById("manual-machine").value.trim() || document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
       const missing = getMissingDates(shop, machine);
       const mWrap = document.getElementById("missing-dates-wrap");
       if (missing.length) {
@@ -4998,7 +5016,7 @@
       const targetDate = dateInput.value || (missing[0] || "2026-12-25");
       dateInput.value = targetDate;
 
-      const smRows = getRowsForShopAndMachine(shop, machine);
+      const smRows = allRows.filter(r => r.shop === shop && r.machine === machine);
       const latestDate = Array.from(new Set(smRows.map(r => r.date))).sort().pop();
       const existingMap = new Map(smRows.filter(r => r.date === targetDate).map(r => [String(r.unit).trim(), r]));
       const unitSet = new Set([
@@ -5027,26 +5045,8 @@
       inp.value = "";
     });
 
-    document.getElementById("manual-shop").addEventListener("change", () => {
-      toggleNewInput("manual-shop", "manual-shop-new-wrap");
-      const mShop = getValueOrNew("manual-shop", "manual-shop-new");
-      populateSelectWithNew(document.getElementById("manual-machine"), getMachineOptionsForShop(mShop), document.getElementById("manual-machine").value, "＋ 新しい機種を入力...");
-      toggleNewInput("manual-machine", "manual-machine-new-wrap");
-      renderManualEntry();
-    });
-    document.getElementById("manual-machine").addEventListener("change", () => {
-      toggleNewInput("manual-machine", "manual-machine-new-wrap");
-      renderManualEntry();
-    });
-    document.getElementById("import-shop-name").addEventListener("change", () => {
-      toggleNewInput("import-shop-name", "import-shop-new-wrap");
-      const iShop = getValueOrNew("import-shop-name", "import-shop-new");
-      populateSelectWithNew(document.getElementById("import-machine-name"), getMachineOptionsForShop(iShop), document.getElementById("import-machine-name").value, "＋ 新しい機種を入力...");
-      toggleNewInput("import-machine-name", "import-machine-new-wrap");
-    });
-    document.getElementById("import-machine-name").addEventListener("change", () => {
-      toggleNewInput("import-machine-name", "import-machine-new-wrap");
-    });
+    document.getElementById("manual-shop").addEventListener("change", renderManualEntry);
+    document.getElementById("manual-machine").addEventListener("change", renderManualEntry);
 
     document.getElementById("missing-dates-wrap").addEventListener("click", e => {
       const btn = e.target.closest("button[data-mdate]");
@@ -5072,8 +5072,8 @@
         msg.textContent = "日付を選択してください。";
         return;
       }
-      const shop = getValueOrNew("manual-shop", "manual-shop-new") || getSelectedShop() || "新規店舗";
-      const machine = getValueOrNew("manual-machine", "manual-machine-new") || "ネオアイムジャグラーEX";
+      const shop = document.getElementById("manual-shop").value.trim() || getSelectedShop() || "新規店舗";
+      const machine = document.getElementById("manual-machine").value.trim() || "ネオアイムジャグラーEX";
       const savedRows = [];
       document.querySelectorAll("#manual-entry-table tbody tr[data-munit]").forEach(tr => {
         const unit = tr.dataset.munit;
@@ -5269,8 +5269,8 @@
       if (!raw) return;
       const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const added = [];
-      const shop = getValueOrNew("import-shop-name", "import-shop-new") || getSelectedShop() || "新規店舗";
-      const machine = getValueOrNew("import-machine-name", "import-machine-new") || document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
+      const shop = document.getElementById("import-shop-name").value.trim() || getSelectedShop() || "新規店舗";
+      const machine = document.getElementById("import-machine-name").value.trim() || document.getElementById("cond-machine").value || "ネオアイムジャグラーEX";
       const defaultDate = document.getElementById("import-default-date").value;
 
       for (const line of lines) {
