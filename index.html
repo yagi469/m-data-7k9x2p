@@ -4993,33 +4993,163 @@
         };
       };
 
-      // 1) 直近5日・3日・2日のワースト系
+      // 0) 期待値表（過去1〜9日）の上位5ルールを先頭に優先表示
+      const evPrevCache = new Map();
+      const evGetPrevDates = (td, win) => {
+        const ck = td + "_" + win;
+        if (evPrevCache.has(ck)) return evPrevCache.get(ck);
+        const arr = allDates.filter(dt => dt < td).slice(-win);
+        evPrevCache.set(ck, arr);
+        return arr;
+      };
+      const evStatsCache = new Map();
+      const evGetUnitStats = (td, win, candidateUnits) => {
+        const ck = td + "_" + win;
+        if (evStatsCache.has(ck)) return evStatsCache.get(ck);
+        const pds = evGetPrevDates(td, win);
+        if (!pds.length) { evStatsCache.set(ck, []); return []; }
+        const out = [];
+        for (const u of candidateUnits) {
+          let g = 0, b = 0, rg = 0, bonus = 0, diff = 0, dc = 0, days = 0, sSum = 0, sCnt = 0;
+          for (const pd of pds) {
+            const row = lookup.get(pd + "_" + u);
+            if (!row) continue;
+            days++;
+            g += row._games || 0;
+            b += row._big || 0;
+            rg += row._reg || 0;
+            bonus += row._bonus || 0;
+            if (row._diff !== null) { diff += row._diff; dc++; }
+            if (row._setting !== null) { sSum += row._setting; sCnt++; }
+          }
+          if (days > 0) {
+            out.push({
+              unit: u, g, b, rg, bonus,
+              diff: dc > 0 ? diff : null,
+              prob: bonus > 0 ? g / bonus : 9999,
+              avgSetting: sCnt > 0 ? sSum / sCnt : null
+            });
+          }
+        }
+        evStatsCache.set(ck, out);
+        return out;
+      };
+      const evSortStats = (arr, metric) => arr.slice().sort((a, b) => {
+        switch (metric) {
+          case "bonus_asc": return a.bonus - b.bonus || a.g - b.g;
+          case "bonus_desc": return b.bonus - a.bonus || b.g - a.g;
+          case "diff_asc": return (a.diff ?? 999999) - (b.diff ?? 999999);
+          case "diff_desc": return (b.diff ?? -999999) - (a.diff ?? -999999);
+          case "games_asc": return a.g - b.g;
+          case "games_desc": return b.g - a.g;
+          case "big_asc": return a.b - b.b || a.g - b.g;
+          case "reg_asc": return a.rg - b.rg || a.g - b.g;
+          case "prob_asc": return b.prob - a.prob;
+          case "setting_asc": return (a.avgSetting ?? 99) - (b.avgSetting ?? 99);
+          case "setting_desc": return (b.avgSetting ?? -1) - (a.avgSetting ?? -1);
+          default: return a.bonus - b.bonus;
+        }
+      });
+      const evUnitsByDate = new Map();
+      for (const r of allMRows) {
+        if (!evUnitsByDate.has(r.date)) evUnitsByDate.set(r.date, []);
+        evUnitsByDate.get(r.date).push(String(r.unit).trim());
+      }
+      const evTargetDates = statDates.filter(dt => dt < targetIso && matchAimDayMode(dt)).reverse();
+      const evAllCells = [];
+      if (evTargetDates.length && activeUnitsList.length) {
+        const evWindows = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        for (const evRule of EV_RULES) {
+          for (const w of evWindows) {
+            const history = [];
+            for (const td of evTargetDates) {
+              const cUnits = evUnitsByDate.get(td) || [];
+              const arr = evGetUnitStats(td, w, cUnits);
+              if (arr.length < evRule.rank) continue;
+              const picked = evSortStats(arr, evRule.metric)[evRule.rank - 1];
+              if (!picked) continue;
+              const actual = lookup.get(td + "_" + picked.unit);
+              if (actual) history.push(actual);
+            }
+            if (!history.length) continue;
+            let gSum = 0, dSum = 0, dCnt = 0, wCnt = 0, sSum = 0, sCnt = 0;
+            for (const er of history) {
+              gSum += er._games || 0;
+              if (er._diff !== null) { dSum += er._diff; dCnt++; if (er._diff > 0) wCnt++; }
+              if (er._setting !== null) { sSum += er._setting; sCnt++; }
+            }
+            const avgSet = sCnt ? (sSum / sCnt) : null;
+            if (avgSet === null) continue;
+            const avgRate = (dCnt && gSum) ? (((gSum * 3 + dSum) / (gSum * 3)) * 100) : null;
+            const avgD = dCnt ? Math.round(dSum / dCnt) : null;
+            const winR = dCnt ? (wCnt / dCnt) * 100 : null;
+            const nextArr = evGetUnitStats(targetIso, w, activeUnitsList);
+            const nextSorted = evSortStats(nextArr, evRule.metric);
+            const nextPick = nextSorted.length >= evRule.rank ? nextSorted[evRule.rank - 1] : null;
+            if (!nextPick) continue;
+            evAllCells.push({
+              evRule, win: w, nextPick,
+              bt: { history: history.slice(0, 10), avgD, avgRate, winR, avgSet, count: history.length }
+            });
+          }
+        }
+        evAllCells.sort((a, b) =>
+          (b.bt.avgSet - a.bt.avgSet) ||
+          ((b.bt.avgRate ?? -999) - (a.bt.avgRate ?? -999)) ||
+          ((b.bt.winR ?? -999) - (a.bt.winR ?? -999))
+        );
+      }
+      const evTop5 = evAllCells.slice(0, 5);
+      const evTop5Keys = new Set();
+      evTop5.forEach((item, i) => {
+        const specKey = `${item.evRule.metric}_${item.win}_${item.evRule.rank}`;
+        evTop5Keys.add(specKey);
+        const badge = `<span style="display:inline-block;background:#147a43;color:#fff;font-size:0.68rem;font-weight:800;padding:1px 5px;border-radius:4px;margin-right:4px;vertical-align:middle;">期待値${i + 1}位</span>`;
+        const ruleName = `${item.evRule.label} (${item.win}日)`;
+        ruleHits.push({
+          name: ruleName,
+          displayName: badge + ruleName,
+          units: [item.nextPick.unit],
+          reason: `期待値表${i + 1}位（${item.win}日集計 / 期待設定${item.bt.avgSet.toFixed(2)}）`,
+          btSpec: { type: "rank", metric: item.evRule.metric, win: item.win, rank: item.evRule.rank },
+          precomputedBt: item.bt,
+          isEvTop: true
+        });
+        if (!unitVote.has(item.nextPick.unit)) unitVote.set(item.nextPick.unit, []);
+        unitVote.get(item.nextPick.unit).push(`★${ruleName}`);
+      });
+
+      // 1) 直近5日・3日・2日のワースト系（期待値表TOP5と重複しないもの）
       const w5 = activeUnitsList.map(u => sumWindow(u, 5)).filter(x => x.days > 0);
       const w3 = activeUnitsList.map(u => sumWindow(u, 3)).filter(x => x.days > 0);
       const w2 = activeUnitsList.map(u => sumWindow(u, 2)).filter(x => x.days > 0);
+      const addStdRule = (name, units, reason, btSpec) => {
+        if (btSpec && evTop5Keys.has(`${btSpec.metric}_${btSpec.win}_${btSpec.rank || 1}`)) return;
+        addRule(name, units, reason, btSpec);
+      };
       if (w5.length) {
         const bW5 = w5.slice().sort((a, b) => a.bonus - b.bonus || a.g - b.g)[0];
-        addRule("ボナ回数ワースト1 (5日)", [bW5.unit], `5日ボナ計${bW5.bonus}回 / ${bW5.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 5, rank: 1 });
+        addStdRule("ボナ回数ワースト1 (5日)", [bW5.unit], `5日ボナ計${bW5.bonus}回 / ${bW5.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 5, rank: 1 });
         const gW5 = w5.slice().sort((a, b) => a.g - b.g)[0];
-        addRule("回転数ワースト1 (5日)", [gW5.unit], `5日計${gW5.g.toLocaleString()}G`, { type: "rank", metric: "games_asc", win: 5, rank: 1 });
+        addStdRule("回転数ワースト1 (5日)", [gW5.unit], `5日計${gW5.g.toLocaleString()}G`, { type: "rank", metric: "games_asc", win: 5, rank: 1 });
         const pW5 = w5.slice().sort((a, b) => b.prob - a.prob)[0];
-        addRule("合算確率ワースト1 (5日)", [pW5.unit], `5日合算 1/${pW5.prob < 9999 ? pW5.prob.toFixed(1) : "-"}`, { type: "rank", metric: "prob_asc", win: 5, rank: 1 });
+        addStdRule("合算確率ワースト1 (5日)", [pW5.unit], `5日合算 1/${pW5.prob < 9999 ? pW5.prob.toFixed(1) : "-"}`, { type: "rank", metric: "prob_asc", win: 5, rank: 1 });
         const dW5 = w5.filter(x => x.diff !== null).sort((a, b) => a.diff - b.diff)[0];
-        if (dW5) addRule("差枚ワースト1 (5日)", [dW5.unit], `5日差枚 ${dW5.diff > 0 ? "+" : ""}${dW5.diff.toLocaleString()}`, { type: "rank", metric: "diff_asc", win: 5, rank: 1 });
+        if (dW5) addStdRule("差枚ワースト1 (5日)", [dW5.unit], `5日差枚 ${dW5.diff > 0 ? "+" : ""}${dW5.diff.toLocaleString()}`, { type: "rank", metric: "diff_asc", win: 5, rank: 1 });
       }
       if (w3.length) {
         const bW3 = w3.slice().sort((a, b) => a.bonus - b.bonus || a.g - b.g)[0];
-        addRule("ボナ回数ワースト1 (3日)", [bW3.unit], `3日ボナ計${bW3.bonus}回 / ${bW3.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 3, rank: 1 });
+        addStdRule("ボナ回数ワースト1 (3日)", [bW3.unit], `3日ボナ計${bW3.bonus}回 / ${bW3.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 3, rank: 1 });
         const sW3 = w3.filter(x => x.avgSet !== null).sort((a, b) => a.avgSet - b.avgSet)[0];
-        if (sW3) addRule("期待設定ワースト1 (3日)", [sW3.unit], `3日平均設定 ${sW3.avgSet.toFixed(2)}`, { type: "rank", metric: "setting_asc", win: 3, rank: 1 });
+        if (sW3) addStdRule("期待設定ワースト1 (3日)", [sW3.unit], `3日平均設定 ${sW3.avgSet.toFixed(2)}`, { type: "rank", metric: "setting_asc", win: 3, rank: 1 });
       }
       if (w2.length) {
         const dW2s = w2.filter(x => x.diff !== null).sort((a, b) => a.diff - b.diff);
         if (dW2s.length >= 2) {
-          addRule("差枚ワースト2 (2日)", [dW2s[1].unit], `2日差枚 ${dW2s[1].diff > 0 ? "+" : ""}${dW2s[1].diff.toLocaleString()}`, { type: "rank", metric: "diff_asc", win: 2, rank: 2 });
+          addStdRule("差枚ワースト2 (2日)", [dW2s[1].unit], `2日差枚 ${dW2s[1].diff > 0 ? "+" : ""}${dW2s[1].diff.toLocaleString()}`, { type: "rank", metric: "diff_asc", win: 2, rank: 2 });
         }
         const bW2 = w2.slice().sort((a, b) => a.bonus - b.bonus || a.g - b.g)[0];
-        addRule("ボナ回数ワースト1 (2日)", [bW2.unit], `2日ボナ計${bW2.bonus}回 / ${bW2.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 2, rank: 1 });
+        addStdRule("ボナ回数ワースト1 (2日)", [bW2.unit], `2日ボナ計${bW2.bonus}回 / ${bW2.g.toLocaleString()}G`, { type: "rank", metric: "bonus_asc", win: 2, rank: 1 });
       }
 
       // 2) 前日良挙動の隣（直近取得日 prev1Iso or latestDate<=prev1Iso）
@@ -5074,7 +5204,7 @@
       }
 
       // 各ルールの過去実績を計算
-      const enrichedRules = ruleHits.map(h => ({ ...h, bt: calcRuleBacktest(h.btSpec) }));
+      const enrichedRules = ruleHits.map(h => ({ ...h, bt: h.precomputedBt || calcRuleBacktest(h.btSpec) }));
 
       // 詳細パネル描画関数（クリックされたルールの直近10回＋該当台の過去9日実績）
       const renderRuleDetail = (idx, scrollTo = false) => {
@@ -5154,8 +5284,8 @@
       document.querySelector("#aim-rules-table tbody").innerHTML = enrichedRules.map((h, idx) => {
         const diffCls = h.bt.avgD === null ? "" : (h.bt.avgD > 0 ? "val-pos" : "val-neg");
         return `
-        <tr>
-          <td class="u-cell" style="text-align:left;">${h.name}</td>
+        <tr${h.isEvTop ? ' style="background:#f0fdf4;"' : ''}>
+          <td class="u-cell" style="text-align:left;">${h.displayName || h.name}</td>
           <td style="text-align:center;font-weight:800;color:#b45309;">${h.units.map(u => "#" + u).join(" ")}</td>
           <td class="${diffCls}">${h.bt.avgD !== null ? (h.bt.avgD > 0 ? "+" : "") + h.bt.avgD.toLocaleString() : "-"}</td>
           <td>${h.bt.avgRate !== null ? h.bt.avgRate.toFixed(1) + "%" : "-"}</td>
