@@ -1210,7 +1210,7 @@
     <div class="breadcrumb">
       <strong class="bc-link" id="bc-home">データ分析</strong> ＞ <span class="bc-link" id="bc-store">やすだ西池袋6号店</span> ＞ <span class="bc-link" id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:54</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:57</div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
 
@@ -4249,8 +4249,9 @@
       const ovMach = document.getElementById("ov-machine");
       const condMach = document.getElementById("cond-machine");
       if (ovMach && condMach) {
-        ovMach.innerHTML = condMach.innerHTML;
-        ovMach.value = condMach.value;
+        const prevOv = ovMach.value;
+        ovMach.innerHTML = `<option value="__ALL__">すべて（店舗合計）</option>` + condMach.innerHTML;
+        ovMach.value = prevOv === "__ALL__" ? "__ALL__" : condMach.value;
       }
     }
 
@@ -4607,7 +4608,19 @@
     }
 
     function renderOverview() {
-      const { filtered, dates } = lastContext;
+      const ovMachVal = document.getElementById("ov-machine")?.value || "";
+      let filtered, dates;
+      if (ovMachVal === "__ALL__") {
+        const shop = getSelectedShop();
+        const startD = document.getElementById("cond-start").value || "";
+        const endD = document.getElementById("cond-end").value || "";
+        const shopRows = getRowsForShop(shop).filter(r => (!startD || r.date >= startD) && (!endD || r.date <= endD));
+        filtered = shopRows.map(enrichRow);
+        dates = Array.from(new Set(filtered.map(r => r.date))).sort();
+      } else {
+        filtered = lastContext.filtered;
+        dates = lastContext.dates;
+      }
       let gSum = 0, dSum = 0, dCnt = 0, winCnt = 0, brG = 0, bSum = 0, rSum = 0;
       const byDow = Array.from({ length: 7 }, () => ({ days: new Set(), n: 0, g: 0, d: 0, dc: 0, w: 0, brG: 0, b: 0, r: 0 }));
       const bySuf = Array.from({ length: 10 }, () => ({ days: new Set(), n: 0, g: 0, d: 0, dc: 0, w: 0, brG: 0, b: 0, r: 0 }));
@@ -4809,6 +4822,10 @@
       }
     });
     document.getElementById("ov-machine").addEventListener("change", (e) => {
+      if (e.target.value === "__ALL__") {
+        renderOverview();
+        return;
+      }
       const condMach = document.getElementById("cond-machine");
       if (condMach) {
         condMach.value = e.target.value;
