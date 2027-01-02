@@ -103,6 +103,8 @@
     }
 
     .breadcrumb strong { color: #1e40af; }
+    .breadcrumb .bc-link { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+    .breadcrumb .bc-link:hover { opacity: 0.75; }
 
     .store-banner {
       background: var(--gold);
@@ -1206,9 +1208,9 @@
 
   <main class="container">
     <div class="breadcrumb">
-      <strong>データ分析</strong> ＞ <span id="bc-store">やすだ西池袋6号店</span> ＞ <span id="bc-machine">ネオアイムジャグラーEX</span>
+      <strong class="bc-link" id="bc-home">データ分析</strong> ＞ <span class="bc-link" id="bc-store">やすだ西池袋6号店</span> ＞ <span class="bc-link" id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:48</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:51</div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
 
@@ -6869,6 +6871,32 @@
       msg.style.color = "var(--pos)";
       msg.textContent = `【${shop}】に ${added.length} 行を反映しました。`;
     });
+
+    // Breadcrumb navigation
+    const openDetailCond = (focusId) => {
+      const detailNav = document.querySelector('.bnav-btn[data-view="detail"]');
+      if (detailNav && !detailNav.classList.contains("active")) detailNav.click();
+      const condHeader = document.querySelector('.acc-header[data-acc="cond"]');
+      if (condHeader && condHeader.classList.contains("collapsed")) condHeader.click();
+      const el = document.getElementById(focusId);
+      if (el) {
+        setTimeout(() => {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          try { el.focus(); } catch (_) {}
+        }, 60);
+      }
+    };
+    const bcHomeEl = document.getElementById("bc-home");
+    if (bcHomeEl) {
+      bcHomeEl.addEventListener("click", () => {
+        const ovNav = document.querySelector('.bnav-btn[data-view="overview"]');
+        if (ovNav) ovNav.click();
+      });
+    }
+    const bcStoreEl = document.getElementById("bc-store");
+    if (bcStoreEl) bcStoreEl.addEventListener("click", () => openDetailCond("cond-shop"));
+    const bcMachineEl = document.getElementById("bc-machine");
+    if (bcMachineEl) bcMachineEl.addEventListener("click", () => openDetailCond("cond-machine"));
 
     // Init
     const initAimDateEl = document.getElementById("aim-date");
