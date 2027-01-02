@@ -1210,7 +1210,7 @@
     <div class="breadcrumb">
       <strong class="bc-link" id="bc-home">データ分析</strong> ＞ <span class="bc-link" id="bc-store">やすだ西池袋6号店</span> ＞ <span class="bc-link" id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:57</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 11:00</div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
 
@@ -1578,8 +1578,16 @@
       </div>
 
       <div class="acc-card">
-        <div class="acc-header"><span>分析条件（対象日・期間・特日軸）</span></div>
+        <div class="acc-header"><span>分析条件（店舗・機種・対象日・期間）</span></div>
         <div class="acc-body">
+          <div class="form-row">
+            <span class="form-label">店舗</span>
+            <select class="form-control" id="aim-shop"></select>
+          </div>
+          <div class="form-row">
+            <span class="form-label">機種</span>
+            <select class="form-control" id="aim-machine"></select>
+          </div>
           <div class="form-row">
             <span class="form-label">対象日</span>
             <input type="date" class="form-control" id="aim-date" value="">
@@ -4253,6 +4261,16 @@
         ovMach.innerHTML = `<option value="__ALL__">すべて（店舗合計）</option>` + condMach.innerHTML;
         ovMach.value = prevOv === "__ALL__" ? "__ALL__" : condMach.value;
       }
+      const aimShop = document.getElementById("aim-shop");
+      if (aimShop && condShop) {
+        aimShop.innerHTML = condShop.innerHTML;
+        aimShop.value = condShop.value;
+      }
+      const aimMach = document.getElementById("aim-machine");
+      if (aimMach && condMach) {
+        aimMach.innerHTML = condMach.innerHTML;
+        aimMach.value = condMach.value;
+      }
     }
 
     function initControls(preferredShop, preferredMachine) {
@@ -4826,6 +4844,20 @@
         renderOverview();
         return;
       }
+      const condMach = document.getElementById("cond-machine");
+      if (condMach) {
+        condMach.value = e.target.value;
+        condMach.dispatchEvent(new Event("change"));
+      }
+    });
+    document.getElementById("aim-shop").addEventListener("change", (e) => {
+      const condShop = document.getElementById("cond-shop");
+      if (condShop) {
+        condShop.value = e.target.value;
+        condShop.dispatchEvent(new Event("change"));
+      }
+    });
+    document.getElementById("aim-machine").addEventListener("change", (e) => {
       const condMach = document.getElementById("cond-machine");
       if (condMach) {
         condMach.value = e.target.value;
