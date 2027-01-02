@@ -1208,7 +1208,7 @@
     <div class="breadcrumb">
       <strong>データ分析</strong> ＞ <span id="bc-store">やすだ西池袋6号店</span> ＞ <span id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:44</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:48</div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
 
@@ -1718,7 +1718,6 @@
               <option value="9">直近9日間合計</option>
             </select>
           </div>
-          <button class="btn-run" style="margin-top:6px;" id="btn-run-bt">▶ この狙い方を検証</button>
           <div id="bt-next-target" style="margin-top:10px;"></div>
           <div id="bt-summary" class="adj-grid"></div>
         </div>
@@ -1801,7 +1800,7 @@
         </table>
       </div>
 
-      <div class="section-title">台番号別 3ヶ月実績</div>
+      <div class="section-title">台番号別 実績（選択期間）</div>
       <div class="table-wrap">
         <table class="summary" id="aim-unit-table">
           <thead>
@@ -2230,28 +2229,33 @@
           <div id="backup-status-msg" style="font-size:0.78rem;color:#4b5563;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;margin-bottom:8px;"></div>
           <div id="storage-usage-wrap" style="margin-bottom:10px;"></div>
           <div id="shop-storage-list" style="margin-bottom:10px;"></div>
-          <div class="form-row">
-            <span class="form-label">追記先の店舗</span>
-            <div style="flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;">
-              <select class="form-control" id="import-shop-select"></select>
-              <input type="text" class="form-control" id="import-shop-name" list="shop-list" placeholder="新しい店舗名を入力" style="display:none;">
+          <div id="quick-import-msg" style="font-size:0.82rem;margin:0 0 8px;color:var(--pos);font-weight:700;"></div>
+          <details style="border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;background:#f8fafc;">
+            <summary style="font-size:0.8rem;font-weight:700;color:#475569;cursor:pointer;">CSV / 表データ追記（コピペで追加）</summary>
+            <div style="margin-top:8px;">
+              <div class="form-row">
+                <span class="form-label">追記先の店舗</span>
+                <div style="flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;">
+                  <select class="form-control" id="import-shop-select"></select>
+                  <input type="text" class="form-control" id="import-shop-name" list="shop-list" placeholder="新しい店舗名を入力" style="display:none;">
+                </div>
+              </div>
+              <div class="form-row">
+                <span class="form-label">追記先の機種</span>
+                <div style="flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;">
+                  <select class="form-control" id="import-machine-select"></select>
+                  <input type="text" class="form-control" id="import-machine-name" list="machine-list" value="ネオアイムジャグラーEX" placeholder="新しい機種名を入力" style="display:none;">
+                </div>
+              </div>
+              <div class="form-row">
+                <span class="form-label">日付(表になければ)</span>
+                <input type="date" class="form-control" id="import-default-date">
+              </div>
+              <label style="font-size:0.82rem;font-weight:700;display:block;margin-top:8px;">CSV / 表データ追記（<code>date,unit,games,big,reg,diff</code> または <code>台番,G数,BB,RB[,差枚]</code>）</label>
+              <textarea class="import-textarea" id="quick-import-text" placeholder="2026-12-25,272,5000,20,18,1200&#10;または ana-slo / みんレポ の表をそのまま貼り付け"></textarea>
+              <button class="btn-run" style="margin-top:4px;" id="btn-quick-import">追記して反映</button>
             </div>
-          </div>
-          <div class="form-row">
-            <span class="form-label">追記先の機種</span>
-            <div style="flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;">
-              <select class="form-control" id="import-machine-select"></select>
-              <input type="text" class="form-control" id="import-machine-name" list="machine-list" value="ネオアイムジャグラーEX" placeholder="新しい機種名を入力" style="display:none;">
-            </div>
-          </div>
-          <div class="form-row">
-            <span class="form-label">日付(表になければ)</span>
-            <input type="date" class="form-control" id="import-default-date">
-          </div>
-          <label style="font-size:0.82rem;font-weight:700;display:block;margin-top:8px;">CSV / 表データ追記（<code>date,unit,games,big,reg,diff</code> または <code>台番,G数,BB,RB[,差枚]</code>）</label>
-          <textarea class="import-textarea" id="quick-import-text" placeholder="2026-12-25,272,5000,20,18,1200&#10;または ana-slo / みんレポ の表をそのまま貼り付け"></textarea>
-          <button class="btn-run" style="margin-top:4px;" id="btn-quick-import">追記して反映</button>
-          <div id="quick-import-msg" style="font-size:0.82rem;margin-top:6px;color:var(--pos);font-weight:700;"></div>
+          </details>
         </div>
       </div>
 
@@ -2323,7 +2327,6 @@
   </nav>
 
   <script>
-    const BASE_HTML_SNAPSHOT = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
     const STORAGE_KEY = "slot_eye_local_data_v1";
     const DATA_VERSION = 1798792505903;
 
@@ -6258,7 +6261,6 @@
     });
     document.getElementById("aim-day-mode").addEventListener("change", () => renderAimView(true));
     document.getElementById("aim-cross-machine").addEventListener("change", () => renderAimView(false));
-    document.getElementById("btn-run-bt").addEventListener("click", renderBacktest);
     document.getElementById("bt-day-rule").addEventListener("change", renderBacktest);
     document.getElementById("bt-metric").addEventListener("change", renderBacktest);
     document.getElementById("bt-window").addEventListener("change", renderBacktest);
@@ -6521,9 +6523,7 @@
             </div>`;
         };
         const approxDataBytes = allRows.length * 300;
-        const mirrorNote = idbMirrorSkipped
-          ? "※データ量が5MBを超えたため、大容量の IndexedDB をメインに自動保存しています（正常動作）。"
-          : (idbSupported ? "※既存データの互換のため、5MB以内は localStorage にも自動ミラー保存しています。" : "");
+        const mirrorNote = "";
         if (navigator.storage && navigator.storage.estimate) {
           navigator.storage.estimate().then((est) => {
             const used = Math.max(est.usage || 0, approxDataBytes);
