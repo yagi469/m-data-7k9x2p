@@ -1211,6 +1211,7 @@
       <strong class="bc-link" id="bc-home">データ分析</strong> ＞ <span class="bc-link" id="bc-store">やすだ西池袋6号店</span> ＞ <span class="bc-link" id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
     <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 11:00</div>
+    <div id="auto-import-msg" style="font-size:0.72rem;color:var(--pos);font-weight:700;text-align:right;margin:-2px 0 6px;"></div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
 
@@ -4020,6 +4021,90 @@
       }
     }
 
+    // CSVバックアップ形式（date,shop,machine,unit,games,big,reg,diff）のパース。
+    // CSV復元と起動時の自動取得で共用する。
+    function parseCsvRows(text) {
+      const lines = String(text || "").replace(/^\uFEFF/, "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const rows = [];
+      for (const line of lines) {
+        if (/^(date|日付|#)/i.test(line)) continue;
+        const c = line.split(",").map(x => x.trim().replace(/^"|"$/g, ""));
+        if (c.length < 7) continue;
+        const date = c[0].replace(/\//g, "-");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+        const shop = c[1] || "やすだ西池袋6号店";
+        const machine = c[2] || "ネオアイムジャグラーEX";
+        const unit = c[3];
+        const games = Number(c[4].replace(/,/g, ""));
+        const big = Number(c[5]);
+        const reg = Number(c[6]);
+        const diff = c[7] !== undefined && c[7] !== "" ? Number(c[7].replace(/[,+]/g, "")) : "";
+        if (!unit || !Number.isFinite(games) || !Number.isFinite(big) || !Number.isFinite(reg)) continue;
+        rows.push({ date, shop, machine, unit, games, big, reg, diff: Number.isFinite(diff) ? diff : "", isSample: false });
+      }
+      return rows;
+    }
+
+    // 既存データへマージする（キー: shop+date+machine+unit、取り込み側で上書き）。
+    // 取り込み側の diff が空欄の場合は既存行の diff を保持する。
+    // preserveComplete=true（起動時の自動取得）の場合は、diff まで入っている既存行を
+    // 上書きしない。ブラウザ側データ（手入力・手修正を含む）を正とし、自動取得は
+    // 新規行の追加と diff 未確定行の補完だけを行う。
+    // 新規追加＋実際に値が変わった更新の件数を返し、変化がある場合のみ allRows を差し替える。
+    function mergeRows(incoming, options = {}) {
+      const map = new Map(allRows.map(r => [rowKey(r), r]));
+      let changed = 0;
+      for (const r of incoming) {
+        const key = rowKey(r);
+        const prev = map.get(key);
+        if (options.preserveComplete && prev
+          && prev.diff !== "" && prev.diff !== null && prev.diff !== undefined) {
+          continue;
+        }
+        const next = (prev && (r.diff === "" || r.diff === null || r.diff === undefined))
+          ? { ...r, diff: prev.diff ?? "" }
+          : r;
+        if (!prev
+          || prev.date !== next.date
+          || (prev.shop || "") !== (next.shop || "")
+          || (prev.machine || "") !== (next.machine || "")
+          || String(prev.unit ?? "").trim() !== String(next.unit ?? "").trim()
+          || prev.games !== next.games
+          || prev.big !== next.big
+          || prev.reg !== next.reg
+          || (prev.diff ?? "") !== (next.diff ?? "")) {
+          changed++;
+        }
+        map.set(key, next);
+      }
+      if (changed > 0) {
+        allRows = Array.from(map.values()).sort((a, b) => (a.shop || "").localeCompare(b.shop || "", "ja") || a.date.localeCompare(b.date) || Number(a.unit) - Number(b.unit));
+      }
+      return changed;
+    }
+
+    // 起動時の自動取り込み: 同一オリジンの data/juggler-recent.csv を取得してマージする。
+    // 取得できない場合（未配置・オフライン・file:// 等）は既存データのまま静かに起動する。
+    async function autoImportRecentCsv() {
+      try {
+        const res = await fetch("./data/juggler-recent.csv", { cache: "no-cache" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const incoming = parseCsvRows(await res.text());
+        if (incoming.length === 0) return;
+        const changed = mergeRows(incoming, { preserveComplete: true });
+        if (changed === 0) return;
+        saveData();
+        initControls();
+        runAll();
+        if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
+        if (document.getElementById("view-data").classList.contains("active")) renderManualEntry();
+        const msgEl = document.getElementById("auto-import-msg");
+        if (msgEl) msgEl.textContent = `自動取得: ${changed.toLocaleString()}行反映（合計 ${allRows.length.toLocaleString()} 行）`;
+      } catch (err) {
+        console.warn("Auto CSV import skipped:", err);
+      }
+    }
+
     function estimateSetting(machine, games, big, reg) {
       if (!games || games <= 0 || big === "" || reg === "" || big < 0 || reg < 0) return null;
       const spec = OFFICIAL_SPECS[machine] || OFFICIAL_SPECS["ネオアイムジャグラーEX"];
@@ -4142,7 +4227,7 @@
     }
 
     function rowKey(r) {
-      return `${r.shop || ""}_${r.date}_${String(r.unit ?? "").trim()}`;
+      return `${r.shop || ""}_${r.date}_${r.machine || ""}_${String(r.unit ?? "").trim()}`;
     }
 
     function updateDatalists() {
@@ -6724,33 +6809,13 @@
       if (!file) return;
       const msg = document.getElementById("quick-import-msg");
       try {
-        const text = (await file.text()).replace(/^\uFEFF/, "");
-        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-        const restored = [];
-        for (const line of lines) {
-          if (/^(date|日付|#)/i.test(line)) continue;
-          const c = line.split(",").map(x => x.trim().replace(/^"|"$/g, ""));
-          if (c.length < 7) continue;
-          const date = c[0].replace(/\//g, "-");
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-          const shop = c[1] || "やすだ西池袋6号店";
-          const machine = c[2] || "ネオアイムジャグラーEX";
-          const unit = c[3];
-          const games = Number(c[4].replace(/,/g, ""));
-          const big = Number(c[5]);
-          const reg = Number(c[6]);
-          const diff = c[7] !== undefined && c[7] !== "" ? Number(c[7].replace(/[,+]/g, "")) : "";
-          if (!unit || !Number.isFinite(games) || !Number.isFinite(big) || !Number.isFinite(reg)) continue;
-          restored.push({ date, shop, machine, unit, games, big, reg, diff: Number.isFinite(diff) ? diff : "", isSample: false });
-        }
+        const restored = parseCsvRows(await file.text());
         if (restored.length === 0) {
           msg.style.color = "var(--neg)";
           msg.textContent = "復元できる行がありませんでした。CSVバックアップの形式を確認してください。";
           return;
         }
-        const map = new Map(allRows.map(r => [rowKey(r), r]));
-        for (const r of restored) map.set(rowKey(r), r);
-        allRows = Array.from(map.values()).sort((a, b) => (a.shop || "").localeCompare(b.shop || "", "ja") || a.date.localeCompare(b.date) || Number(a.unit) - Number(b.unit));
+        mergeRows(restored);
         saveData();
         initControls();
         runAll();
@@ -6948,9 +7013,7 @@
         msg.textContent = "取り込める行がありませんでした（date,unit,games,big,reg,diff 形式、または「日付」を入力して表貼り付けしてください）。";
         return;
       }
-      const map = new Map(allRows.map(r => [rowKey(r), r]));
-      for (const r of added) map.set(rowKey(r), r);
-      allRows = Array.from(map.values()).sort((a, b) => (a.shop || "").localeCompare(b.shop || "", "ja") || a.date.localeCompare(b.date) || Number(a.unit) - Number(b.unit));
+      mergeRows(added);
       saveData();
       initControls(shop, machine);
       runAll();
@@ -6991,7 +7054,7 @@
     if (initAimDateEl) initAimDateEl.value = getTodayIso();
     initControls();
     runAll();
-    hydrateFromIndexedDB();
+    hydrateFromIndexedDB().then(() => autoImportRecentCsv());
   </script>
 </body>
 </html>
