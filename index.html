@@ -1208,7 +1208,7 @@
     <div class="breadcrumb">
       <strong>データ分析</strong> ＞ <span id="bc-store">やすだ西池袋6号店</span> ＞ <span id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:12</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:18</div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
 
@@ -3972,6 +3972,10 @@
     async function hydrateFromIndexedDB() {
       if (!idbSupported) return;
       try {
+        // 永続ストレージを要求（スマホでの自動削除リスク低減）
+        if (navigator.storage && navigator.storage.persist) {
+          navigator.storage.persist().catch(() => {});
+        }
         const idbData = await idbGetMain();
         const hasValidIdb = idbData && idbData.version === DATA_VERSION && Array.isArray(idbData.rows) && idbData.rows.length > 0;
         if (hasValidIdb) {
@@ -4021,7 +4025,12 @@
       return Math.round((weighted / sumW) * 10) / 10;
     }
 
+    const enrichRowCache = new WeakMap();
+
     function enrichRow(r) {
+      if (r && typeof r === "object" && enrichRowCache.has(r)) {
+        return enrichRowCache.get(r);
+      }
       const games = Number(r.games);
       const hasGames = r.games !== "" && Number.isFinite(games) && games >= 0;
       const big = Number(r.big);
@@ -4034,7 +4043,7 @@
       const regProb = hasGames && hasBR && reg > 0 ? games / reg : null;
       const rate = hasGames && games > 0 && diff !== null ? ((games * 3 + diff) / (games * 3)) * 100 : null;
       const setting = hasGames && hasBR ? estimateSetting(r.machine, games, big, reg) : null;
-      return {
+      const out = {
         ...r,
         _games: hasGames ? games : null,
         _big: hasBR ? big : null,
@@ -4047,6 +4056,8 @@
         _rate: rate,
         _setting: setting
       };
+      if (r && typeof r === "object") enrichRowCache.set(r, out);
+      return out;
     }
 
     function parseIsoDate(iso) {
