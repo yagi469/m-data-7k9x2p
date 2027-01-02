@@ -1208,7 +1208,7 @@
     <div class="breadcrumb">
       <strong>データ分析</strong> ＞ <span id="bc-store">やすだ西池袋6号店</span> ＞ <span id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:41</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:44</div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
 
@@ -2226,7 +2226,6 @@
             <button class="btn-sm" id="btn-export-csv" style="background:var(--gold);color:#fff;border-color:var(--gold-dark);">📥 CSVバックアップ保存</button>
             <button class="btn-sm" id="btn-import-csv-file">📂 CSVファイルから復元</button>
             <input type="file" id="csv-restore-input" accept=".csv,.txt,text/csv,text/plain" style="display:none;">
-            <button class="btn-sm" id="btn-delete-shop" style="color:var(--neg);border-color:#f5c2c7;">選択中の店舗を削除</button>
           </div>
           <div id="backup-status-msg" style="font-size:0.78rem;color:#4b5563;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;margin-bottom:8px;"></div>
           <div id="storage-usage-wrap" style="margin-bottom:10px;"></div>
@@ -6672,19 +6671,6 @@
         msg.style.color = "var(--neg)";
         msg.textContent = "CSVの読み込みに失敗しました。";
       }
-    });
-
-    document.getElementById("btn-delete-shop").addEventListener("click", () => {
-      const shop = getSelectedShop();
-      if (!shop) return;
-      if (!confirm(`「${shop}」のデータをすべて削除しますか？`)) return;
-      allRows = allRows.filter(r => r.shop !== shop);
-      saveData();
-      initControls();
-      runAll();
-      renderManualEntry();
-      document.getElementById("quick-import-msg").style.color = "var(--pos)";
-      document.getElementById("quick-import-msg").textContent = `「${shop}」を削除しました。`;
     });
 
     // 条件指定データ削除（店舗・機種・期間・台番）
