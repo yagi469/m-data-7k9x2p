@@ -3883,16 +3883,114 @@
     }
 
     const evSharedCache = new Map();
+    const IDB_NAME = "slot_eye_idb_v1";
+    const IDB_STORE = "datasets";
+    const IDB_KEY = "main";
+    let idbSupported = typeof indexedDB !== "undefined";
+    let idbMirrorSkipped = false;
+    let idbStatusLabel = idbSupported ? "IndexedDB（大容量対応）" : "localStorage";
+
+    function openSlotIdb() {
+      return new Promise((resolve, reject) => {
+        if (!idbSupported) { reject(new Error("IndexedDB unavailable")); return; }
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error("IndexedDB open failed"));
+      });
+    }
+
+    async function idbGetMain() {
+      const db = await openSlotIdb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(IDB_KEY);
+        req.onsuccess = () => { db.close(); resolve(req.result || null); };
+        req.onerror = () => { db.close(); reject(req.error); };
+      });
+    }
+
+    async function idbPutMain(rows) {
+      const db = await openSlotIdb();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        const req = tx.objectStore(IDB_STORE).put({ version: DATA_VERSION, rows, updatedAt: Date.now() }, IDB_KEY);
+        req.onsuccess = () => { db.close(); resolve(true); };
+        req.onerror = () => { db.close(); reject(req.error); };
+      });
+    }
 
     function saveData() {
       evSharedCache.clear();
+      const payload = { version: DATA_VERSION, rows: allRows };
+
+      // 1) IndexedDB に優先保存（大容量対応・非同期）
+      const idbPromise = idbSupported
+        ? idbPutMain(allRows).then(() => true).catch((err) => {
+            console.warn("IndexedDB save failed:", err);
+            return false;
+          })
+        : Promise.resolve(false);
+
+      // 2) localStorage は互換・保険用ミラー（5MB超過時は警告せず IndexedDB 側を正とする）
+      let lsOk = false;
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: DATA_VERSION, rows: allRows }));
+        const json = JSON.stringify(payload);
+        // 安全のため約4.5MB（2.25M文字）以内のみミラー保存
+        if (json.length <= 2250000) {
+          localStorage.setItem(STORAGE_KEY, json);
+          lsOk = true;
+          idbMirrorSkipped = false;
+        } else {
+          idbMirrorSkipped = true;
+        }
       } catch (e) {
-        const msgEl = document.getElementById("quick-import-msg") || document.getElementById("save-html-msg");
-        const warnText = "⚠️ ブラウザの保存容量上限（約5MB）に達したため保存できませんでした。「店舗別データ管理」で不要な店舗を削除するか、CSVバックアップ後に整理してください。";
-        if (msgEl) { msgEl.style.color = "var(--neg)"; msgEl.textContent = warnText; }
-        try { alert(warnText); } catch (_) {}
+        idbMirrorSkipped = true;
+      }
+
+      idbPromise.then((idbOk) => {
+        if (!idbOk && !lsOk) {
+          const msgEl = document.getElementById("quick-import-msg") || document.getElementById("save-html-msg");
+          const warnText = "⚠️ データの保存に失敗しました。CSVバックアップを保存してから不要な店舗を削除してください。";
+          if (msgEl) { msgEl.style.color = "var(--neg)"; msgEl.textContent = warnText; }
+          try { alert(warnText); } catch (_) {}
+        }
+        updateBackupStatus();
+      });
+    }
+
+    async function hydrateFromIndexedDB() {
+      if (!idbSupported) return;
+      try {
+        const idbData = await idbGetMain();
+        const hasValidIdb = idbData && idbData.version === DATA_VERSION && Array.isArray(idbData.rows) && idbData.rows.length > 0;
+        if (hasValidIdb) {
+          const currentCount = Array.isArray(allRows) ? allRows.length : 0;
+          // localStorage に未反映のデータ（5MB超過分など）があれば IndexedDB から復元
+          if (idbData.rows.length > currentCount || (idbData.rows.length !== currentCount)) {
+            allRows = idbData.rows;
+            evSharedCache.clear();
+            initControls();
+            runAll();
+            if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
+            if (document.getElementById("view-data").classList.contains("active")) renderManualEntry();
+          }
+          updateBackupStatus();
+        } else if (allRows.length > 0) {
+          // 初回移行：localStorage の既存データをそのまま残したまま IndexedDB へ自動コピー
+          await idbPutMain(allRows);
+          updateBackupStatus();
+        }
+      } catch (err) {
+        console.warn("IndexedDB hydrate failed:", err);
+        idbSupported = false;
+        idbStatusLabel = "localStorage（フォールバック）";
+        updateBackupStatus();
       }
     }
 
@@ -6352,31 +6450,43 @@
         } catch (e) {}
       }
 
-      // localStorage 使用容量ゲージ
+      // 保存容量ゲージ（IndexedDB / StorageManager estimate 対応）
       const usageEl = document.getElementById("storage-usage-wrap");
       if (usageEl) {
-        try {
-          let totalBytes = 0;
-          for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            const v = localStorage.getItem(k) || "";
-            totalBytes += (k.length + v.length) * 2;
-          }
-          const limitBytes = 5 * 1024 * 1024;
-          const pct = Math.min(100, (totalBytes / limitBytes) * 100);
-          const mb = (totalBytes / (1024 * 1024)).toFixed(2);
+        const renderGauge = (usedBytes, limitBytes, modeText, noteText) => {
+          const pct = limitBytes > 0 ? Math.min(100, (usedBytes / limitBytes) * 100) : 0;
+          const usedMb = (usedBytes / (1024 * 1024)).toFixed(2);
+          const limitMb = limitBytes >= 1024 * 1024 * 1024
+            ? (limitBytes / (1024 * 1024 * 1024)).toFixed(1) + " GB"
+            : Math.round(limitBytes / (1024 * 1024)).toLocaleString() + " MB";
           const barColor = pct >= 80 ? "#dc2626" : (pct >= 60 ? "#d97706" : "#16a34a");
           usageEl.innerHTML = `
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;">
-              <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:#374151;font-weight:700;margin-bottom:4px;">
-                <span>ブラウザ保存容量（目安）</span>
-                <span style="color:${barColor};">${mb} MB / 約 5.00 MB（${pct.toFixed(0)}%）</span>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-size:0.75rem;color:#374151;font-weight:700;margin-bottom:4px;">
+                <span>保存先：${modeText}</span>
+                <span style="color:${barColor};">${usedMb} MB / 約 ${limitMb}（${pct < 1 ? pct.toFixed(1) : pct.toFixed(0)}%）</span>
               </div>
               <div style="height:6px;background:#e5e7eb;border-radius:999px;overflow:hidden;">
-                <div style="height:100%;width:${pct.toFixed(1)}%;background:${barColor};transition:width .25s;"></div>
+                <div style="height:100%;width:${Math.max(pct, usedBytes > 0 ? 1 : 0).toFixed(1)}%;background:${barColor};transition:width .25s;"></div>
               </div>
+              ${noteText ? `<div style="font-size:0.7rem;color:#64748b;margin-top:4px;">${noteText}</div>` : ""}
             </div>`;
-        } catch (e) {}
+        };
+        const approxDataBytes = allRows.length * 300;
+        const mirrorNote = idbMirrorSkipped
+          ? "※データ量が5MBを超えたため、大容量の IndexedDB をメインに自動保存しています（正常動作）。"
+          : (idbSupported ? "※既存データの互換のため、5MB以内は localStorage にも自動ミラー保存しています。" : "");
+        if (navigator.storage && navigator.storage.estimate) {
+          navigator.storage.estimate().then((est) => {
+            const used = Math.max(est.usage || 0, approxDataBytes);
+            const quota = est.quota || (50 * 1024 * 1024);
+            renderGauge(used, quota, idbStatusLabel, mirrorNote);
+          }).catch(() => {
+            renderGauge(approxDataBytes, 50 * 1024 * 1024, idbStatusLabel, mirrorNote);
+          });
+        } else {
+          renderGauge(approxDataBytes, idbSupported ? 50 * 1024 * 1024 : 5 * 1024 * 1024, idbStatusLabel, mirrorNote);
+        }
       }
 
       // 店舗別データ管理（行数・期間・CSV保存・削除）
@@ -6738,6 +6848,7 @@
     // Init
     initControls();
     runAll();
+    hydrateFromIndexedDB();
   </script>
 </body>
 </html>
