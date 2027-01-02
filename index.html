@@ -1208,7 +1208,7 @@
     <div class="breadcrumb">
       <strong>データ分析</strong> ＞ <span id="bc-store">やすだ西池袋6号店</span> ＞ <span id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:38</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:41</div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
 
@@ -2223,8 +2223,7 @@
             現在 <strong id="data-total-count">0</strong> 行（<strong id="data-shop-count">0</strong> 店舗）のデータを読み込み中です。CSVファイルからの復元や、みんレポ / ana-slo の表コピペを店舗指定で追記できます。
           </p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-            <button class="btn-sm" id="btn-save-html-file" style="background:var(--gold);color:#fff;border-color:var(--gold-dark);">💾 HTML本体に永久保存</button>
-            <button class="btn-sm" id="btn-export-csv">📥 CSVバックアップ保存</button>
+            <button class="btn-sm" id="btn-export-csv" style="background:var(--gold);color:#fff;border-color:var(--gold-dark);">📥 CSVバックアップ保存</button>
             <button class="btn-sm" id="btn-import-csv-file">📂 CSVファイルから復元</button>
             <input type="file" id="csv-restore-input" accept=".csv,.txt,text/csv,text/plain" style="display:none;">
             <button class="btn-sm" id="btn-delete-shop" style="color:var(--neg);border-color:#f5c2c7;">選択中の店舗を削除</button>
@@ -2232,10 +2231,6 @@
           <div id="backup-status-msg" style="font-size:0.78rem;color:#4b5563;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;margin-bottom:8px;"></div>
           <div id="storage-usage-wrap" style="margin-bottom:10px;"></div>
           <div id="shop-storage-list" style="margin-bottom:10px;"></div>
-          <div id="save-html-msg" style="font-size:0.8rem;color:var(--pos);font-weight:700;margin-bottom:8px;"></div>
-          <p class="help-note" style="margin:0 0 10px;">
-            ※「💾 HTML本体に永久保存」を押すと、今のデータ（他店舗・手入力・編集分すべて）をHTMLファイル本体に埋め込んで保存できます（PCのChrome/Edgeなら既存ファイルへの上書き保存に対応）。
-          </p>
           <div class="form-row">
             <span class="form-label">追記先の店舗</span>
             <div style="flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;">
@@ -3958,7 +3953,7 @@
 
       idbPromise.then((idbOk) => {
         if (!idbOk && !lsOk) {
-          const msgEl = document.getElementById("quick-import-msg") || document.getElementById("save-html-msg");
+          const msgEl = document.getElementById("quick-import-msg");
           const warnText = "⚠️ データの保存に失敗しました。CSVバックアップを保存してから不要な店舗を削除してください。";
           if (msgEl) { msgEl.style.color = "var(--neg)"; msgEl.textContent = warnText; }
           try { alert(warnText); } catch (_) {}
@@ -6474,43 +6469,6 @@
       renderManualEntry();
       msg.style.color = "var(--pos)";
       msg.textContent = `【${shop}】${date} の ${savedRows.length} 台分を保存し、詳細・狙い目・概要に反映しました。`;
-    });
-
-    // HTML本体に永久保存（File System Access API 対応ブラウザは上書き保存、その他はダウンロード）
-    document.getElementById("btn-save-html-file").addEventListener("click", async () => {
-      const msgEl = document.getElementById("save-html-msg");
-      const newVersion = Date.now();
-      const rowsLiteral = "const INITIAL_ROWS = [\n" + allRows.map(r => "      " + JSON.stringify(r)).join(",\n") + "\n    ];";
-      let outHtml = BASE_HTML_SNAPSHOT;
-      outHtml = outHtml.replace(/const DATA_VERSION = \d+;/, `const DATA_VERSION = ${newVersion};`);
-      outHtml = outHtml.replace(/const INITIAL_ROWS = \[[\s\S]*?\n    \];/, () => rowsLiteral);
-
-      if (window.showSaveFilePicker) {
-        try {
-          const handle = await window.showSaveFilePicker({
-            suggestedName: "s-data-analysis.html",
-            types: [{ description: "HTML ファイル", accept: { "text/html": [".html"] } }]
-          });
-          const writable = await handle.createWritable();
-          await writable.write(outHtml);
-          await writable.close();
-          msgEl.style.color = "var(--pos)";
-          msgEl.textContent = `HTMLファイル本体に保存しました（${allRows.length.toLocaleString()}行）。どの端末で開いても反映されます。`;
-          return;
-        } catch (err) {
-          if (err && err.name === "AbortError") return;
-          // キャンセル以外のエラー時はダウンロードにフォールバック
-        }
-      }
-
-      const blob = new Blob([outHtml], { type: "text/html;charset=utf-8;" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "s-data-analysis.html";
-      a.click();
-      URL.revokeObjectURL(a.href);
-      msgEl.style.color = "var(--pos)";
-      msgEl.textContent = `永久保存版の s-data-analysis.html をダウンロードしました（${allRows.length.toLocaleString()}行）。元のファイルと置き換えてお使いください。`;
     });
 
     const BACKUP_META_KEY = "slot_data_last_backup_at";
