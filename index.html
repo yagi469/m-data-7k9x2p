@@ -1210,7 +1210,7 @@
     <div class="breadcrumb">
       <strong class="bc-link" id="bc-home">データ分析</strong> ＞ <span class="bc-link" id="bc-store">やすだ西池袋6号店</span> ＞ <span class="bc-link" id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:51</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:54</div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
 
@@ -1516,6 +1516,18 @@
 
     <!-- 概要ビュー -->
     <section id="view-overview" class="view">
+      <div class="acc-card" style="margin-bottom:10px;">
+        <div class="acc-body" style="padding:10px 12px;">
+          <div class="form-row" style="margin-bottom:6px;">
+            <span class="form-label">店舗</span>
+            <select class="form-control" id="ov-shop"></select>
+          </div>
+          <div class="form-row" style="margin-bottom:0;">
+            <span class="form-label">機種</span>
+            <select class="form-control" id="ov-machine"></select>
+          </div>
+        </div>
+      </div>
       <div class="acc-card">
         <div class="acc-header"><span>期間全体のサマリー（選択中の条件）</span></div>
         <div class="acc-body">
@@ -4228,6 +4240,18 @@
         document.getElementById("latest-date-badge").textContent = "最新データ: -";
       }
       syncLookbackUI();
+      const ovShop = document.getElementById("ov-shop");
+      const condShop = document.getElementById("cond-shop");
+      if (ovShop && condShop) {
+        ovShop.innerHTML = condShop.innerHTML;
+        ovShop.value = condShop.value;
+      }
+      const ovMach = document.getElementById("ov-machine");
+      const condMach = document.getElementById("cond-machine");
+      if (ovMach && condMach) {
+        ovMach.innerHTML = condMach.innerHTML;
+        ovMach.value = condMach.value;
+      }
     }
 
     function initControls(preferredShop, preferredMachine) {
@@ -4775,6 +4799,21 @@
       updateDateRangeForShop();
       runAll();
       if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
+    });
+
+    document.getElementById("ov-shop").addEventListener("change", (e) => {
+      const condShop = document.getElementById("cond-shop");
+      if (condShop) {
+        condShop.value = e.target.value;
+        condShop.dispatchEvent(new Event("change"));
+      }
+    });
+    document.getElementById("ov-machine").addEventListener("change", (e) => {
+      const condMach = document.getElementById("cond-machine");
+      if (condMach) {
+        condMach.value = e.target.value;
+        condMach.dispatchEvent(new Event("change"));
+      }
     });
 
     document.getElementById("cond-period-pills").addEventListener("click", (e) => {
