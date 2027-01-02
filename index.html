@@ -1210,7 +1210,7 @@
     <div class="breadcrumb">
       <strong class="bc-link" id="bc-home">データ分析</strong> ＞ <span class="bc-link" id="bc-store">やすだ西池袋6号店</span> ＞ <span class="bc-link" id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 18:14</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 21:08</div>
     <div id="auto-import-msg" style="font-size:0.72rem;color:var(--pos);font-weight:700;text-align:right;margin:-2px 0 6px;"></div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
@@ -1625,6 +1625,10 @@
       </div>
 
       <div id="aim-pane-ev" style="display:none;">
+        <div class="period-pills" id="ev-axis-pills" style="margin:4px 0 8px;">
+          <button type="button" class="period-pill active" data-evaxis="recent">直近○日集計（1〜9日）</button>
+          <button type="button" class="period-pill" data-evaxis="same">過去○の日集計（1〜9回）</button>
+        </div>
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:4px 0 8px;">
           <div class="period-pills" id="ev-group-pills" style="flex:none;">
             <button type="button" class="period-pill active" data-evgroup="worst">ワースト系</button>
@@ -5170,6 +5174,7 @@
             case "big_asc": return a.b - b.b || a.g - b.g;
             case "reg_asc": return a.rg - b.rg || a.g - b.g;
             case "prob_asc": return b.prob - a.prob;
+          case "prob_desc": return a.prob - b.prob;
             case "setting_asc": return (a.avgSetting ?? 99) - (b.avgSetting ?? 99);
             case "setting_desc": return (b.avgSetting ?? -1) - (a.avgSetting ?? -1);
             default: return a.bonus - b.bonus;
@@ -5515,6 +5520,7 @@
           case "big_asc": return a.b - b.b || a.g - b.g;
           case "reg_asc": return a.rg - b.rg || a.g - b.g;
           case "prob_asc": return b.prob - a.prob;
+          case "prob_desc": return a.prob - b.prob;
           case "setting_asc": return (a.avgSetting ?? 99) - (b.avgSetting ?? 99);
           case "setting_desc": return (b.avgSetting ?? -1) - (a.avgSetting ?? -1);
           default: return a.bonus - b.bonus;
@@ -6112,6 +6118,7 @@
     let aimActivePane = "daily";
     let evGroupFilter = "worst";
     let evSelectedCellKey = "";
+    let evAxisMode = "recent";
 
     const EV_RULES = [
       { key: "bonus_asc_1", group: "worst", label: "ボナ回数ワースト1", metric: "bonus_asc", rank: 1 },
@@ -6134,6 +6141,8 @@
       { key: "diff_desc_2", group: "best", label: "差枚ベスト2", metric: "diff_desc", rank: 2 },
       { key: "games_desc_1", group: "best", label: "回転数ベスト1", metric: "games_desc", rank: 1 },
       { key: "games_desc_2", group: "best", label: "回転数ベスト2", metric: "games_desc", rank: 2 },
+      { key: "prob_desc_1", group: "best", label: "合算確率ベスト1", metric: "prob_desc", rank: 1 },
+      { key: "prob_desc_2", group: "best", label: "合算確率ベスト2", metric: "prob_desc", rank: 2 },
       { key: "setting_desc_1", group: "best", label: "期待設定ベスト1", metric: "setting_desc", rank: 1 },
       { key: "setting_desc_2", group: "best", label: "期待設定ベスト2", metric: "setting_desc", rank: 2 }
     ];
@@ -6219,9 +6228,11 @@
       const windows = [1, 2, 3, 4, 5, 6, 7, 8, 9];
       const prevCache = new Map();
       const getPrevDates = (td, win) => {
-        const ck = td + "_" + win;
+        const ck = `${evAxisMode}_${td}_${win}`;
         if (prevCache.has(ck)) return prevCache.get(ck);
-        const arr = allDates.filter(dt => dt < td).slice(-win);
+        const arr = (evAxisMode === "same")
+          ? allDates.filter(dt => dt < td && matchAxis(dt)).slice(-win)
+          : allDates.filter(dt => dt < td).slice(-win);
         prevCache.set(ck, arr);
         return arr;
       };
@@ -6270,6 +6281,7 @@
           case "big_asc": return a.b - b.b || a.g - b.g;
           case "reg_asc": return a.rg - b.rg || a.g - b.g;
           case "prob_asc": return b.prob - a.prob;
+          case "prob_desc": return a.prob - b.prob;
           case "setting_asc": return (a.avgSetting ?? 99) - (b.avgSetting ?? 99);
           case "setting_desc": return (b.avgSetting ?? -1) - (a.avgSetting ?? -1);
           default: return a.bonus - b.bonus;
@@ -6320,8 +6332,9 @@
       }
 
       const activeUnits = unitsByDate.get(allDates[allDates.length - 1]) || [];
-      const thead = `<thead><tr><th class="ev-corner">項目名</th>` +
-        windows.map(w => `<th>過去${w}日</th>`).join("") +
+      const winUnit = evAxisMode === "same" ? "回" : "日";
+      const thead = `<thead><tr><th class="ev-corner">項目名${evAxisMode === "same" ? `<div style="font-size:0.65rem;font-weight:400;opacity:0.85;">${dayModeLabel}</div>` : ""}</th>` +
+        windows.map(w => `<th>過去${w}${winUnit}</th>`).join("") +
         `</tr></thead>`;
 
       // Pass 1: compute all cells so we can rank Top 5 / Bottom 5 across the table
@@ -6427,12 +6440,12 @@
         const nextHtml = dObj.nextPick
           ? `<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:7px;padding:8px 10px;margin-bottom:10px;font-size:0.82rem;color:#78350f;">
                <strong>${fmtJpDateWithDow(targetIso)} の該当台：#${dObj.nextPick.unit}番台</strong>
-               <span style="margin-left:6px;">（過去${dObj.win}日計: ボナ${dObj.nextPick.bonus}回 / ${dObj.nextPick.g.toLocaleString()}G${dObj.nextPick.diff !== null ? ` / ${dObj.nextPick.diff > 0 ? "+" : ""}${dObj.nextPick.diff.toLocaleString()}枚` : ""}）</span>
+               <span style="margin-left:6px;">（過去${dObj.win}${winUnit}計: ボナ${dObj.nextPick.bonus}回 / ${dObj.nextPick.g.toLocaleString()}G${dObj.nextPick.diff !== null ? ` / ${dObj.nextPick.diff > 0 ? "+" : ""}${dObj.nextPick.diff.toLocaleString()}枚` : ""}）</span>
              </div>`
           : "";
         detailWrap.innerHTML = `
           <div class="rule-detail-card">
-            <h4>${dObj.rule.label}（過去${dObj.win}日）</h4>
+            <h4>${dObj.rule.label}（${evAxisMode === "same" ? `${dayModeLabel} 過去${dObj.win}回` : `過去${dObj.win}日`}）</h4>
             <div class="rule-detail-sub">${machine} ／ ${dayModeLabel} ／ 検証件数: ${dObj.history.length}回（${getLookbackLabel(analysisLookbackDays)}）</div>
             ${nextHtml}
             <div class="adj-grid" style="margin-bottom:10px;">
@@ -6485,6 +6498,17 @@
       const btn = e.target.closest(".aim-switch-btn");
       if (!btn) return;
       setAimPane(btn.dataset.aimpane);
+    });
+
+    document.getElementById("ev-axis-pills").addEventListener("click", (e) => {
+      const btn = e.target.closest(".period-pill");
+      if (!btn) return;
+      evAxisMode = btn.dataset.evaxis || "recent";
+      document.querySelectorAll("#ev-axis-pills .period-pill").forEach(b => {
+        b.classList.toggle("active", b.dataset.evaxis === evAxisMode);
+      });
+      evSelectedCellKey = "";
+      renderEvMatrix();
     });
 
     document.getElementById("ev-group-pills").addEventListener("click", (e) => {
