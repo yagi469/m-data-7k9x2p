@@ -1591,6 +1591,10 @@
               <option value="all">すべての日（全体傾向）で分析</option>
             </select>
           </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.8rem;font-weight:700;color:#374151;margin:2px 0 6px;cursor:pointer;">
+            <input type="checkbox" id="aim-cross-machine">
+            <span>機種入替をまたいで同番台で履歴をつなぐ（例：マイジャグV→VI）</span>
+          </label>
           <div id="aim-date-info" class="help-note" style="font-size:0.84rem;color:#374151;font-weight:700;margin-bottom:8px;"></div>
           <button class="btn-run" style="margin-top:4px;" id="btn-run-aim">▶ この条件で分析・表示</button>
           <p class="help-note">※すべての狙い方（ワースト系・凹み後・前日良挙動の隣・過去○の日など）を自動判定し、過去成績とあわせて表示します。設定を保証するものではありません。</p>
@@ -1619,8 +1623,9 @@
 
       <div id="aim-pane-daily">
       <div class="section-title">複数ルール一致の注目台</div>
-      <div class="section-sub">期待設定・機械割・勝率を総合評価した上位10条件＋前日・過去○の日系から算出</div>
+      <div class="section-sub">期待設定・機械割・勝率を総合評価した上位10条件＋前日・過去○の日系から算出（カードをタップで過去9日実績）</div>
       <div id="aim-overlap"></div>
+      <div id="aim-overlap-detail-wrap"></div>
 
       <div class="section-title">ルール別の該当台リスト（当日用）</div>
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:4px 0 6px;">
@@ -5079,10 +5084,23 @@
         `対象日: ${fmtJpDateWithDow(targetIso)} ／ ${dayTraits.join("・")}`;
 
       const shop = getSelectedShop();
-      const allMRows = allRows.filter(r => (!shop || r.shop === shop) && (!machine || r.machine === machine)).map(enrichRow);
-      const lookup = new Map(allMRows.map(r => [r.date + "_" + String(r.unit).trim(), r]));
+      const crossMachine = !!document.getElementById("aim-cross-machine")?.checked;
+      const strictMRows = allRows.filter(r => (!shop || r.shop === shop) && (!machine || r.machine === machine)).map(enrichRow);
+      const strictDates = Array.from(new Set(strictMRows.map(r => r.date))).sort();
+      const strictLatest = strictDates[strictDates.length - 1];
+      const activeUnitsList = Array.from(new Set(strictMRows.filter(r => r.date === strictLatest).map(r => String(r.unit).trim()))).sort((a, b) => Number(a) - Number(b));
+      const activeUnitSet = new Set(activeUnitsList);
+
+      const allMRows = crossMachine
+        ? allRows.filter(r => (!shop || r.shop === shop) && activeUnitSet.has(String(r.unit).trim())).map(enrichRow)
+        : strictMRows;
+      const lookup = new Map();
+      for (const r of allMRows) {
+        const k = r.date + "_" + String(r.unit).trim();
+        if (!lookup.has(k) || r.machine === machine) lookup.set(k, r);
+      }
       const allDates = Array.from(new Set(allMRows.map(r => r.date))).sort();
-      const latestDate = allDates[allDates.length - 1];
+      const latestDate = strictLatest || allDates[allDates.length - 1];
       const prevDatesStrictlyBefore = allDates.filter(dt => dt < targetIso);
       const refLatestDate = prevDatesStrictlyBefore[prevDatesStrictlyBefore.length - 1] || latestDate;
       const lookbackStart = (analysisLookbackDays === "custom")
@@ -5098,10 +5116,7 @@
         : getLookbackLabel(analysisLookbackDays);
 
       document.getElementById("aim-date-info").textContent =
-        `対象日: ${fmtJpDateWithDow(targetIso)}（${dayTraits.join("・")}） ／ 分析軸: ${dayModeLabel} ／ 期間: ${periodLabel}（${statDates.length}日分）`;
-
-      const activeUnitsList = Array.from(new Set(allMRows.filter(r => r.date === latestDate).map(r => String(r.unit).trim()))).sort((a, b) => Number(a) - Number(b));
-      const activeUnitSet = new Set(activeUnitsList);
+        `対象日: ${fmtJpDateWithDow(targetIso)}（${dayTraits.join("・")}） ／ 分析軸: ${dayModeLabel} ／ 期間: ${periodLabel}（${statDates.length}日分）${crossMachine ? " ／ 機種入替跨ぎ: ON" : ""}`;
 
       // --- ルール別・当日の該当台リスト生成 ---
       const sumWindow = (unit, win) => {
@@ -5254,7 +5269,7 @@
         evUnitsByDate.get(r.date).push(String(r.unit).trim());
       }
       const evTargetDates = statDates.filter(dt => dt < targetIso && matchAimDayMode(dt)).reverse();
-      const evCacheKey = [shop, machine, targetIso, dayMode, lookbackStart, lookbackEnd, allRows.length].join("|");
+      const evCacheKey = [shop, machine, targetIso, dayMode, lookbackStart, lookbackEnd, allRows.length, crossMachine ? "cross" : "strict"].join("|");
       let evAllCells;
       if (evSharedCache.has(evCacheKey)) {
         evAllCells = evSharedCache.get(evCacheKey);
@@ -5563,9 +5578,15 @@
           (Number(a.unit) - Number(b.unit))
         );
 
-      document.getElementById("aim-overlap").innerHTML = overlaps.length
-        ? overlaps.slice(0, 5).map((o, idx) => `
-          <div class="rank-card ${idx === 0 ? "top1" : ""}">
+      const overlapEl = document.getElementById("aim-overlap");
+      const overlapDetailWrap = document.getElementById("aim-overlap-detail-wrap");
+      let activeOverlapUnit = null;
+      overlapDetailWrap.innerHTML = "";
+
+      const topOverlaps = overlaps.slice(0, 5);
+      overlapEl.innerHTML = topOverlaps.length
+        ? topOverlaps.map((o, idx) => `
+          <div class="rank-card ${idx === 0 ? "top1" : ""}" data-ov-unit="${o.unit}" style="cursor:pointer;">
             <div class="rank-head">
               <span class="rank-title">#${o.unit}番台</span>
               <span class="rank-score">${o.rules.length} 条件一致${o.evCount ? `（うち総合TOP10: ${o.evCount}件）` : ""}</span>
@@ -5574,9 +5595,60 @@
               ${o.rules.map(rn => `<span class="rtag good">${rn}</span>`).join("")}
             </div>
             ${o.evCount ? `<div style="font-size:0.74rem;color:#374151;margin-top:6px;">総合平均：期待設定 <strong>${o.avgSet.toFixed(2)}</strong> ／ 機械割 <strong>${o.avgRate !== null ? o.avgRate.toFixed(1) + "%" : "-"}</strong> ／ 勝率 <strong>${o.winR !== null ? o.winR.toFixed(1) + "%" : "-"}</strong>（スコア ${o.avgComp.toFixed(1)}）</div>` : ""}
+            <div style="font-size:0.7rem;color:#64748b;text-align:right;margin-top:4px;">タップで過去9日実績を表示 ›</div>
           </div>
         `).join("")
         : `<p class="help-note" style="text-align:center;">該当する重複候補がありません。</p>`;
+
+      overlapEl.onclick = (e) => {
+        const card = e.target.closest("[data-ov-unit]");
+        if (!card) return;
+        const unit = card.dataset.ovUnit;
+        if (activeOverlapUnit === unit) {
+          activeOverlapUnit = null;
+          overlapEl.querySelectorAll("[data-ov-unit]").forEach(el => { el.style.outline = ""; });
+          overlapDetailWrap.innerHTML = "";
+          return;
+        }
+        activeOverlapUnit = unit;
+        overlapEl.querySelectorAll("[data-ov-unit]").forEach(el => {
+          el.style.outline = el.dataset.ovUnit === unit ? "2px solid #147a43" : "";
+        });
+        const item = topOverlaps.find(x => x.unit === unit);
+        if (!item) return;
+        const unitRecent9 = prevDatesStrictlyBefore.slice(-9).reverse()
+          .map(dt => lookup.get(dt + "_" + unit))
+          .filter(Boolean);
+        const rowsHtml = unitRecent9.map(er => {
+          const { dow: rDow } = parseIsoDate(er.date);
+          const dCls = rDow === 6 ? "color:var(--sat)" : (rDow === 0 ? "color:var(--sun)" : "");
+          const diffCls = er._diff === null ? "" : (er._diff > 0 ? "val-pos" : "val-neg");
+          const mTag = er.machine !== machine ? `<div style="font-size:0.65rem;color:#6b7280;font-weight:400;">${er.machine}</div>` : "";
+          return `<tr>
+            <td class="u-cell" style="${dCls}">${er.date.replace(/-/g, "/")}${mTag}</td>
+            <td class="${diffCls}">${er._diff !== null ? (er._diff > 0 ? "+" : "") + er._diff.toLocaleString() : "-"}</td>
+            <td>${er._rate !== null ? er._rate.toFixed(1) + "%" : "-"}</td>
+            <td>${er._games !== null ? er._games.toLocaleString() : "-"}</td>
+            <td>${er._setting !== null ? er._setting.toFixed(2) : "-"}</td>
+          </tr>`;
+        }).join("");
+        overlapDetailWrap.innerHTML = `
+          <div class="rule-detail-card" style="margin-top:6px;">
+            <h4>#${unit}番台（${machine}）</h4>
+            <div class="rule-detail-sub">${item.rules.length} 条件一致${crossMachine ? " ／ 機種入替跨ぎ: ON" : ""}</div>
+            <div class="rank-tags" style="margin-bottom:8px;">
+              ${item.rules.map(rn => `<span class="rtag good">${rn}</span>`).join("")}
+            </div>
+            <div class="rule-detail-sec">#${unit}番台 過去9日実績</div>
+            <div class="table-wrap" style="margin-bottom:0;">
+              <table class="summary">
+                <thead><tr><th>日付</th><th>差枚</th><th>機械割</th><th>回転数</th><th>期待設定</th></tr></thead>
+                <tbody>${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#6b7280;">過去データがありません</td></tr>'}</tbody>
+              </table>
+            </div>
+          </div>`;
+        overlapDetailWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      };
 
       document.querySelector("#aim-rules-table tbody").innerHTML = enrichedRules.map((h, idx) => {
         const diffCls = h.bt.avgD === null ? "" : (h.bt.avgD > 0 ? "val-pos" : "val-neg");
@@ -6182,6 +6254,7 @@
       renderAimView(false);
     });
     document.getElementById("aim-day-mode").addEventListener("change", () => renderAimView(true));
+    document.getElementById("aim-cross-machine").addEventListener("change", () => renderAimView(false));
     document.getElementById("btn-run-bt").addEventListener("click", renderBacktest);
     document.getElementById("bt-day-rule").addEventListener("change", renderBacktest);
     document.getElementById("bt-metric").addEventListener("change", renderBacktest);
