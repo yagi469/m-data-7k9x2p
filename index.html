@@ -1210,7 +1210,7 @@
     <div class="breadcrumb">
       <strong class="bc-link" id="bc-home">データ分析</strong> ＞ <span class="bc-link" id="bc-store">やすだ西池袋6号店</span> ＞ <span class="bc-link" id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 21:08</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 21:13</div>
     <div id="auto-import-msg" style="font-size:0.72rem;color:var(--pos);font-weight:700;text-align:right;margin:-2px 0 6px;"></div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
@@ -1650,7 +1650,7 @@
 
       <div id="aim-pane-daily">
       <div class="section-title">複数ルール一致の注目台</div>
-      <div class="section-sub">期待設定・機械割・勝率を総合評価した上位10条件＋前日・過去○の日系から算出（カードをタップで過去9日実績）</div>
+      <div class="section-sub">2種類の期待値表（直近○日＋過去○の日）の期待設定・機械割・勝率を総合評価した上位10条件＋前日・連続系から算出（カードをタップで過去9日実績）</div>
       <div id="aim-overlap"></div>
       <div id="aim-overlap-detail-wrap"></div>
 
@@ -5470,18 +5470,20 @@
 
       // 0) 期待値表（過去1〜9日）の上位5ルールを先頭に優先表示
       const evPrevCache = new Map();
-      const evGetPrevDates = (td, win) => {
-        const ck = td + "_" + win;
+      const evGetPrevDates = (td, win, axisMode = "recent") => {
+        const ck = `${axisMode}_${td}_${win}`;
         if (evPrevCache.has(ck)) return evPrevCache.get(ck);
-        const arr = allDates.filter(dt => dt < td).slice(-win);
+        const arr = axisMode === "same"
+          ? allDates.filter(dt => dt < td && matchAimDayMode(dt)).slice(-win)
+          : allDates.filter(dt => dt < td).slice(-win);
         evPrevCache.set(ck, arr);
         return arr;
       };
       const evStatsCache = new Map();
-      const evGetUnitStats = (td, win, candidateUnits) => {
-        const ck = td + "_" + win;
+      const evGetUnitStats = (td, win, candidateUnits, axisMode = "recent") => {
+        const ck = `${axisMode}_${td}_${win}`;
         if (evStatsCache.has(ck)) return evStatsCache.get(ck);
-        const pds = evGetPrevDates(td, win);
+        const pds = evGetPrevDates(td, win, axisMode);
         if (!pds.length) { evStatsCache.set(ck, []); return []; }
         const out = [];
         for (const u of candidateUnits) {
@@ -5532,7 +5534,7 @@
         evUnitsByDate.get(r.date).push(String(r.unit).trim());
       }
       const evTargetDates = statDates.filter(dt => dt < targetIso && matchAimDayMode(dt)).reverse();
-      const evCacheKey = [shop, machine, targetIso, dayMode, lookbackStart, lookbackEnd, allRows.length, crossMachine ? "cross" : "strict"].join("|");
+      const evCacheKey = [shop, machine, targetIso, dayMode, lookbackStart, lookbackEnd, allRows.length, crossMachine ? "cross" : "strict", "dual"].join("|");
       let evAllCells;
       if (evSharedCache.has(evCacheKey)) {
         evAllCells = evSharedCache.get(evCacheKey);
@@ -5540,38 +5542,40 @@
         evAllCells = [];
         if (evTargetDates.length && activeUnitsList.length) {
           const evWindows = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-          for (const evRule of EV_RULES) {
-            for (const w of evWindows) {
-              const history = [];
-              for (const td of evTargetDates) {
-                const cUnits = evUnitsByDate.get(td) || [];
-                const arr = evGetUnitStats(td, w, cUnits);
-                if (arr.length < evRule.rank) continue;
-                const picked = evSortStats(arr, evRule.metric)[evRule.rank - 1];
-                if (!picked) continue;
-                const actual = lookup.get(td + "_" + picked.unit);
-                if (actual) history.push(actual);
+          for (const axisMode of ["recent", "same"]) {
+            for (const evRule of EV_RULES) {
+              for (const w of evWindows) {
+                const history = [];
+                for (const td of evTargetDates) {
+                  const cUnits = evUnitsByDate.get(td) || [];
+                  const arr = evGetUnitStats(td, w, cUnits, axisMode);
+                  if (arr.length < evRule.rank) continue;
+                  const picked = evSortStats(arr, evRule.metric)[evRule.rank - 1];
+                  if (!picked) continue;
+                  const actual = lookup.get(td + "_" + picked.unit);
+                  if (actual) history.push(actual);
+                }
+                if (!history.length) continue;
+                let gSum = 0, dSum = 0, dCnt = 0, wCnt = 0, sSum = 0, sCnt = 0;
+                for (const er of history) {
+                  gSum += er._games || 0;
+                  if (er._diff !== null) { dSum += er._diff; dCnt++; if (er._diff > 0) wCnt++; }
+                  if (er._setting !== null) { sSum += er._setting; sCnt++; }
+                }
+                const avgSet = sCnt ? (sSum / sCnt) : null;
+                if (avgSet === null) continue;
+                const avgRate = (dCnt && gSum) ? (((gSum * 3 + dSum) / (gSum * 3)) * 100) : null;
+                const avgD = dCnt ? Math.round(dSum / dCnt) : null;
+                const winR = dCnt ? (wCnt / dCnt) * 100 : null;
+                const nextArr = evGetUnitStats(targetIso, w, activeUnitsList, axisMode);
+                const nextSorted = evSortStats(nextArr, evRule.metric);
+                const nextPick = nextSorted.length >= evRule.rank ? nextSorted[evRule.rank - 1] : null;
+                if (!nextPick) continue;
+                evAllCells.push({
+                  evRule, win: w, axisMode, nextPick,
+                  bt: { history: history.slice(0, 10), avgD, avgRate, winR, avgSet, count: history.length }
+                });
               }
-              if (!history.length) continue;
-              let gSum = 0, dSum = 0, dCnt = 0, wCnt = 0, sSum = 0, sCnt = 0;
-              for (const er of history) {
-                gSum += er._games || 0;
-                if (er._diff !== null) { dSum += er._diff; dCnt++; if (er._diff > 0) wCnt++; }
-                if (er._setting !== null) { sSum += er._setting; sCnt++; }
-              }
-              const avgSet = sCnt ? (sSum / sCnt) : null;
-              if (avgSet === null) continue;
-              const avgRate = (dCnt && gSum) ? (((gSum * 3 + dSum) / (gSum * 3)) * 100) : null;
-              const avgD = dCnt ? Math.round(dSum / dCnt) : null;
-              const winR = dCnt ? (wCnt / dCnt) * 100 : null;
-              const nextArr = evGetUnitStats(targetIso, w, activeUnitsList);
-              const nextSorted = evSortStats(nextArr, evRule.metric);
-              const nextPick = nextSorted.length >= evRule.rank ? nextSorted[evRule.rank - 1] : null;
-              if (!nextPick) continue;
-              evAllCells.push({
-                evRule, win: w, nextPick,
-                bt: { history: history.slice(0, 10), avgD, avgRate, winR, avgSet, count: history.length }
-              });
             }
           }
           evAllCells.sort((a, b) =>
@@ -5624,10 +5628,16 @@
         .slice(0, 10);
       const evTop5Keys = new Set();
       evTop5.forEach((item, i) => {
+        const isSame = item.axisMode === "same";
         const specKey = `${item.evRule.metric}_${item.win}_${item.evRule.rank}`;
-        evTop5Keys.add(specKey);
+        if (!isSame) evTop5Keys.add(specKey);
         const badge = `<span style="display:inline-block;background:#147a43;color:#fff;font-size:0.68rem;font-weight:800;padding:1px 5px;border-radius:4px;margin-right:4px;vertical-align:middle;">${rulesSortLabel}${i + 1}位</span>`;
-        const ruleName = `${item.evRule.label} (${item.win}日)`;
+        const axisPill = isSame
+          ? `<span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-size:0.64rem;font-weight:700;padding:0 4px;border-radius:4px;margin-right:4px;vertical-align:middle;">過去○の日</span>`
+          : `<span style="display:inline-block;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;font-size:0.64rem;font-weight:700;padding:0 4px;border-radius:4px;margin-right:4px;vertical-align:middle;">直近○日</span>`;
+        const ruleName = isSame
+          ? `${item.evRule.label} (過去${item.win}回)`
+          : `${item.evRule.label} (${item.win}日)`;
         const metricValText = rulesSortMode === "rate"
           ? `機械割${item.bt.avgRate !== null ? item.bt.avgRate.toFixed(1) + "%" : "-"}`
           : (rulesSortMode === "win"
@@ -5635,19 +5645,22 @@
             : `期待設定${item.bt.avgSet.toFixed(2)}`);
         ruleHits.push({
           name: ruleName,
-          displayName: badge + ruleName,
+          displayName: badge + axisPill + ruleName,
           units: [item.nextPick.unit],
-          reason: `期待値表${rulesSortLabel}${i + 1}位（${item.win}日集計 / ${metricValText}）`,
-          btSpec: { type: "rank", metric: item.evRule.metric, win: item.win, rank: item.evRule.rank },
+          reason: `${isSame ? "過去○の日" : "直近○日"}期待値表 ${rulesSortLabel}${i + 1}位（${isSame ? `過去${item.win}回` : `${item.win}日`}集計 / ${metricValText}）`,
+          btSpec: isSame ? null : { type: "rank", metric: item.evRule.metric, win: item.win, rank: item.evRule.rank },
           precomputedBt: item.bt,
           isEvTop: true
         });
       });
-      // 複数ルール一致の注目台（unitVote）には、期待設定・機械割・勝率の総合スコアTOP10を追加
+      // 複数ルール一致の注目台（unitVote）には、2種類の期待値表を合わせた総合スコアTOP10を追加
       const unitEvMeta = new Map();
       evCompTop10.forEach((item, idx) => {
         const rankNum = idx + 1;
-        const ruleName = `${item.evRule.label} (${item.win}日)`;
+        const isSame = item.axisMode === "same";
+        const ruleName = isSame
+          ? `${item.evRule.label} (過去${item.win}回)`
+          : `${item.evRule.label} (${item.win}日)`;
         const label = rankNum <= 5
           ? `★${ruleName} [総合${rankNum}位]`
           : `${ruleName} [総合${rankNum}位]`;
