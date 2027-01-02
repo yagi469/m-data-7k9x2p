@@ -1568,7 +1568,7 @@
         <div class="acc-body">
           <div class="form-row">
             <span class="form-label">対象日</span>
-            <input type="date" class="form-control" id="aim-date" value="2027-01-01">
+            <input type="date" class="form-control" id="aim-date" value="">
           </div>
           <div class="form-row">
             <span class="form-label">分析対象期間</span>
@@ -5000,8 +5000,13 @@
       }).join("");
     }
 
+    function getTodayIso() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    }
+
     function renderAimView(syncRule = true) {
-      const targetIso = document.getElementById("aim-date").value || "2027-01-01";
+      const targetIso = document.getElementById("aim-date").value || getTodayIso();
       const { y, m, d, dow } = parseIsoDate(targetIso);
       const tSuffix = d % 10;
       const dayModeSel = document.getElementById("aim-day-mode");
@@ -5819,7 +5824,7 @@
       const detailWrap = document.getElementById("ev-cell-detail");
       if (!table) return;
 
-      const targetIso = document.getElementById("aim-date").value || "2027-01-01";
+      const targetIso = document.getElementById("aim-date").value || getTodayIso();
       const { m, d, dow } = parseIsoDate(targetIso);
       const tSuffix = d % 10;
       const dayModeSel = document.getElementById("aim-day-mode");
@@ -6192,7 +6197,11 @@
         document.getElementById("view-" + btn.dataset.view).classList.add("active");
         const titles = { detail: "詳細分析", aim: "狙い目分析", overview: "概要サマリー", data: "データ管理" };
         document.getElementById("main-page-title").textContent = titles[btn.dataset.view] || "詳細分析";
-        if (btn.dataset.view === "aim") renderAimView();
+        if (btn.dataset.view === "aim") {
+          const aimDateEl = document.getElementById("aim-date");
+          if (aimDateEl) aimDateEl.value = getTodayIso();
+          renderAimView(true);
+        }
         if (btn.dataset.view === "data") { renderManualEntry(); updateBackupStatus(); }
         window.scrollTo({ top: 0, behavior: "smooth" });
       });
@@ -6846,6 +6855,8 @@
     });
 
     // Init
+    const initAimDateEl = document.getElementById("aim-date");
+    if (initAimDateEl) initAimDateEl.value = getTodayIso();
     initControls();
     runAll();
     hydrateFromIndexedDB();
