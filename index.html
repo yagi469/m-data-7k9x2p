@@ -1210,7 +1210,7 @@
     <div class="breadcrumb">
       <strong class="bc-link" id="bc-home">データ分析</strong> ＞ <span class="bc-link" id="bc-store">やすだ西池袋6号店</span> ＞ <span class="bc-link" id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 11:00</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 14:06</div>
     <div id="auto-import-msg" style="font-size:0.72rem;color:var(--pos);font-weight:700;text-align:right;margin:-2px 0 6px;"></div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
@@ -7052,6 +7052,17 @@
     if (bcStoreEl) bcStoreEl.addEventListener("click", () => openDetailCond("cond-shop"));
     const bcMachineEl = document.getElementById("bc-machine");
     if (bcMachineEl) bcMachineEl.addEventListener("click", () => openDetailCond("cond-machine"));
+
+    // Auto-display actual deployed timestamp (works regardless of who pushes)
+    (function updateBuildVersionLabel() {
+      const el = document.getElementById("app-build-version");
+      if (!el || !document.lastModified) return;
+      const dt = new Date(document.lastModified);
+      if (isNaN(dt.getTime())) return;
+      const jst = new Date(dt.getTime() + 9 * 60 * 60 * 1000);
+      const stamp = `${jst.getUTCFullYear()}/${String(jst.getUTCMonth() + 1).padStart(2, "0")}/${String(jst.getUTCDate()).padStart(2, "0")} ${String(jst.getUTCHours()).padStart(2, "0")}:${String(jst.getUTCMinutes()).padStart(2, "0")}`;
+      el.textContent = `アプリ更新: ${stamp}`;
+    })();
 
     // Init
     const initAimDateEl = document.getElementById("aim-date");
