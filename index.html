@@ -1208,7 +1208,7 @@
     <div class="breadcrumb">
       <strong>データ分析</strong> ＞ <span id="bc-store">やすだ西池袋6号店</span> ＞ <span id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:18</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 10:38</div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
 
@@ -2217,10 +2217,10 @@
       </div>
 
       <div class="acc-card">
-        <div class="acc-header"><span>データ管理（他店舗追加 / 保存 / 初期化）</span></div>
+        <div class="acc-header"><span>データ管理（他店舗追加 / 保存）</span></div>
         <div class="acc-body">
           <p class="help-note" style="font-size:0.84rem;margin:0 0 10px;">
-            現在 <strong id="data-total-count">0</strong> 行（<strong id="data-shop-count">0</strong> 店舗）のデータを読み込み中です。Excel版テンプレート（<code>juggler-data-template.html</code>）で書き出した CSV や、みんレポ / ana-slo の表コピペを店舗指定で追記できます。
+            現在 <strong id="data-total-count">0</strong> 行（<strong id="data-shop-count">0</strong> 店舗）のデータを読み込み中です。CSVファイルからの復元や、みんレポ / ana-slo の表コピペを店舗指定で追記できます。
           </p>
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
             <button class="btn-sm" id="btn-save-html-file" style="background:var(--gold);color:#fff;border-color:var(--gold-dark);">💾 HTML本体に永久保存</button>
@@ -2228,8 +2228,6 @@
             <button class="btn-sm" id="btn-import-csv-file">📂 CSVファイルから復元</button>
             <input type="file" id="csv-restore-input" accept=".csv,.txt,text/csv,text/plain" style="display:none;">
             <button class="btn-sm" id="btn-delete-shop" style="color:var(--neg);border-color:#f5c2c7;">選択中の店舗を削除</button>
-            <button class="btn-sm" id="btn-reset-initial">初期データ（92日分）に戻す</button>
-            <a class="btn-sm" href="juggler-data-template.html" style="text-decoration:none;color:inherit;">Excel風テンプレートを開く</a>
           </div>
           <div id="backup-status-msg" style="font-size:0.78rem;color:#4b5563;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;margin-bottom:8px;"></div>
           <div id="storage-usage-wrap" style="margin-bottom:10px;"></div>
@@ -6854,16 +6852,6 @@
       const resEl = document.getElementById("del-result-msg");
       resEl.style.color = "var(--pos)";
       resEl.textContent = `${targetCount.toLocaleString()} 件を削除しました（残り ${allRows.length.toLocaleString()} 件）。`;
-    });
-
-    document.getElementById("btn-reset-initial").addEventListener("click", () => {
-      if (!confirm("初期データ（92日分・1,472行）に戻しますか？")) return;
-      allRows = INITIAL_ROWS.map(r => ({ ...r }));
-      saveData();
-      initControls();
-      runAll();
-      renderManualEntry();
-      document.getElementById("quick-import-msg").textContent = "初期データに戻しました。";
     });
 
     document.getElementById("btn-quick-import").addEventListener("click", () => {
