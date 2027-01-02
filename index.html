@@ -2227,6 +2227,8 @@
             <a class="btn-sm" href="juggler-data-template.html" style="text-decoration:none;color:inherit;">Excel風テンプレートを開く</a>
           </div>
           <div id="backup-status-msg" style="font-size:0.78rem;color:#4b5563;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;margin-bottom:8px;"></div>
+          <div id="storage-usage-wrap" style="margin-bottom:10px;"></div>
+          <div id="shop-storage-list" style="margin-bottom:10px;"></div>
           <div id="save-html-msg" style="font-size:0.8rem;color:var(--pos);font-weight:700;margin-bottom:8px;"></div>
           <p class="help-note" style="margin:0 0 10px;">
             ※「💾 HTML本体に永久保存」を押すと、今のデータ（他店舗・手入力・編集分すべて）をHTMLファイル本体に埋め込んで保存できます（PCのChrome/Edgeなら既存ファイルへの上書き保存に対応）。
@@ -3880,10 +3882,18 @@
       return INITIAL_ROWS.map(r => ({ ...r }));
     }
 
+    const evSharedCache = new Map();
+
     function saveData() {
+      evSharedCache.clear();
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: DATA_VERSION, rows: allRows }));
-      } catch (e) {}
+      } catch (e) {
+        const msgEl = document.getElementById("quick-import-msg") || document.getElementById("save-html-msg");
+        const warnText = "⚠️ ブラウザの保存容量上限（約5MB）に達したため保存できませんでした。「店舗別データ管理」で不要な店舗を削除するか、CSVバックアップ後に整理してください。";
+        if (msgEl) { msgEl.style.color = "var(--neg)"; msgEl.textContent = warnText; }
+        try { alert(warnText); } catch (_) {}
+      }
     }
 
     function estimateSetting(machine, games, big, reg) {
@@ -5141,48 +5151,56 @@
         evUnitsByDate.get(r.date).push(String(r.unit).trim());
       }
       const evTargetDates = statDates.filter(dt => dt < targetIso && matchAimDayMode(dt)).reverse();
-      const evAllCells = [];
-      if (evTargetDates.length && activeUnitsList.length) {
-        const evWindows = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-        for (const evRule of EV_RULES) {
-          for (const w of evWindows) {
-            const history = [];
-            for (const td of evTargetDates) {
-              const cUnits = evUnitsByDate.get(td) || [];
-              const arr = evGetUnitStats(td, w, cUnits);
-              if (arr.length < evRule.rank) continue;
-              const picked = evSortStats(arr, evRule.metric)[evRule.rank - 1];
-              if (!picked) continue;
-              const actual = lookup.get(td + "_" + picked.unit);
-              if (actual) history.push(actual);
+      const evCacheKey = [shop, machine, targetIso, dayMode, lookbackStart, lookbackEnd, allRows.length].join("|");
+      let evAllCells;
+      if (evSharedCache.has(evCacheKey)) {
+        evAllCells = evSharedCache.get(evCacheKey);
+      } else {
+        evAllCells = [];
+        if (evTargetDates.length && activeUnitsList.length) {
+          const evWindows = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+          for (const evRule of EV_RULES) {
+            for (const w of evWindows) {
+              const history = [];
+              for (const td of evTargetDates) {
+                const cUnits = evUnitsByDate.get(td) || [];
+                const arr = evGetUnitStats(td, w, cUnits);
+                if (arr.length < evRule.rank) continue;
+                const picked = evSortStats(arr, evRule.metric)[evRule.rank - 1];
+                if (!picked) continue;
+                const actual = lookup.get(td + "_" + picked.unit);
+                if (actual) history.push(actual);
+              }
+              if (!history.length) continue;
+              let gSum = 0, dSum = 0, dCnt = 0, wCnt = 0, sSum = 0, sCnt = 0;
+              for (const er of history) {
+                gSum += er._games || 0;
+                if (er._diff !== null) { dSum += er._diff; dCnt++; if (er._diff > 0) wCnt++; }
+                if (er._setting !== null) { sSum += er._setting; sCnt++; }
+              }
+              const avgSet = sCnt ? (sSum / sCnt) : null;
+              if (avgSet === null) continue;
+              const avgRate = (dCnt && gSum) ? (((gSum * 3 + dSum) / (gSum * 3)) * 100) : null;
+              const avgD = dCnt ? Math.round(dSum / dCnt) : null;
+              const winR = dCnt ? (wCnt / dCnt) * 100 : null;
+              const nextArr = evGetUnitStats(targetIso, w, activeUnitsList);
+              const nextSorted = evSortStats(nextArr, evRule.metric);
+              const nextPick = nextSorted.length >= evRule.rank ? nextSorted[evRule.rank - 1] : null;
+              if (!nextPick) continue;
+              evAllCells.push({
+                evRule, win: w, nextPick,
+                bt: { history: history.slice(0, 10), avgD, avgRate, winR, avgSet, count: history.length }
+              });
             }
-            if (!history.length) continue;
-            let gSum = 0, dSum = 0, dCnt = 0, wCnt = 0, sSum = 0, sCnt = 0;
-            for (const er of history) {
-              gSum += er._games || 0;
-              if (er._diff !== null) { dSum += er._diff; dCnt++; if (er._diff > 0) wCnt++; }
-              if (er._setting !== null) { sSum += er._setting; sCnt++; }
-            }
-            const avgSet = sCnt ? (sSum / sCnt) : null;
-            if (avgSet === null) continue;
-            const avgRate = (dCnt && gSum) ? (((gSum * 3 + dSum) / (gSum * 3)) * 100) : null;
-            const avgD = dCnt ? Math.round(dSum / dCnt) : null;
-            const winR = dCnt ? (wCnt / dCnt) * 100 : null;
-            const nextArr = evGetUnitStats(targetIso, w, activeUnitsList);
-            const nextSorted = evSortStats(nextArr, evRule.metric);
-            const nextPick = nextSorted.length >= evRule.rank ? nextSorted[evRule.rank - 1] : null;
-            if (!nextPick) continue;
-            evAllCells.push({
-              evRule, win: w, nextPick,
-              bt: { history: history.slice(0, 10), avgD, avgRate, winR, avgSet, count: history.length }
-            });
           }
+          evAllCells.sort((a, b) =>
+            (b.bt.avgSet - a.bt.avgSet) ||
+            ((b.bt.avgRate ?? -999) - (a.bt.avgRate ?? -999)) ||
+            ((b.bt.winR ?? -999) - (a.bt.winR ?? -999))
+          );
         }
-        evAllCells.sort((a, b) =>
-          (b.bt.avgSet - a.bt.avgSet) ||
-          ((b.bt.avgRate ?? -999) - (a.bt.avgRate ?? -999)) ||
-          ((b.bt.winR ?? -999) - (a.bt.winR ?? -999))
-        );
+        if (evSharedCache.size > 16) evSharedCache.clear();
+        evSharedCache.set(evCacheKey, evAllCells);
       }
       // 期待設定・機械割・勝率を0〜100点で均等に正規化した総合スコアを算出
       if (evAllCells.length) {
@@ -6310,28 +6328,122 @@
 
     function updateBackupStatus() {
       const el = document.getElementById("backup-status-msg");
-      if (!el) return;
-      try {
-        const ts = localStorage.getItem(BACKUP_META_KEY);
-        if (!ts) {
-          el.innerHTML = "💡 <strong>バックアップ未実施：</strong>ブラウザのデータ削除や機種変更で消えるのを防ぐため、定期的に「📥 CSVバックアップ保存」を押しておくのがおすすめです。";
-          el.style.borderColor = "#f0d77b";
-          el.style.background = "#fffbeb";
-          return;
+      if (el) {
+        try {
+          const ts = localStorage.getItem(BACKUP_META_KEY);
+          if (!ts) {
+            el.innerHTML = "💡 <strong>バックアップ未実施：</strong>ブラウザのデータ削除や機種変更で消えるのを防ぐため、定期的に「📥 CSVバックアップ保存」を押しておくのがおすすめです。";
+            el.style.borderColor = "#f0d77b";
+            el.style.background = "#fffbeb";
+          } else {
+            const dt = new Date(Number(ts));
+            const days = Math.floor((Date.now() - dt.getTime()) / 86400000);
+            const dateStr = `${dt.getFullYear()}/${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
+            if (days >= 7) {
+              el.innerHTML = `⚠️ 最終CSVバックアップ：<strong>${dateStr}</strong>（${days}日前）。そろそろ再バックアップをおすすめします。`;
+              el.style.borderColor = "#f5c2c7";
+              el.style.background = "#fff5f5";
+            } else {
+              el.innerHTML = `✅ 最終CSVバックアップ：<strong>${dateStr}</strong>（${days === 0 ? "本日" : days + "日前"}）`;
+              el.style.borderColor = "#bbf7d0";
+              el.style.background = "#f0fdf4";
+            }
+          }
+        } catch (e) {}
+      }
+
+      // localStorage 使用容量ゲージ
+      const usageEl = document.getElementById("storage-usage-wrap");
+      if (usageEl) {
+        try {
+          let totalBytes = 0;
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            const v = localStorage.getItem(k) || "";
+            totalBytes += (k.length + v.length) * 2;
+          }
+          const limitBytes = 5 * 1024 * 1024;
+          const pct = Math.min(100, (totalBytes / limitBytes) * 100);
+          const mb = (totalBytes / (1024 * 1024)).toFixed(2);
+          const barColor = pct >= 80 ? "#dc2626" : (pct >= 60 ? "#d97706" : "#16a34a");
+          usageEl.innerHTML = `
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:7px 10px;">
+              <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:#374151;font-weight:700;margin-bottom:4px;">
+                <span>ブラウザ保存容量（目安）</span>
+                <span style="color:${barColor};">${mb} MB / 約 5.00 MB（${pct.toFixed(0)}%）</span>
+              </div>
+              <div style="height:6px;background:#e5e7eb;border-radius:999px;overflow:hidden;">
+                <div style="height:100%;width:${pct.toFixed(1)}%;background:${barColor};transition:width .25s;"></div>
+              </div>
+            </div>`;
+        } catch (e) {}
+      }
+
+      // 店舗別データ管理（行数・期間・CSV保存・削除）
+      const shopListEl = document.getElementById("shop-storage-list");
+      if (shopListEl) {
+        const byShop = new Map();
+        for (const r of allRows) {
+          const s = r.shop || "未設定";
+          if (!byShop.has(s)) byShop.set(s, { count: 0, minD: r.date, maxD: r.date });
+          const st = byShop.get(s);
+          st.count++;
+          if (r.date && (!st.minD || r.date < st.minD)) st.minD = r.date;
+          if (r.date && (!st.maxD || r.date > st.maxD)) st.maxD = r.date;
         }
-        const dt = new Date(Number(ts));
-        const days = Math.floor((Date.now() - dt.getTime()) / 86400000);
-        const dateStr = `${dt.getFullYear()}/${dt.getMonth() + 1}/${dt.getDate()} ${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`;
-        if (days >= 7) {
-          el.innerHTML = `⚠️ 最終CSVバックアップ：<strong>${dateStr}</strong>（${days}日前）。そろそろ再バックアップをおすすめします。`;
-          el.style.borderColor = "#f5c2c7";
-          el.style.background = "#fff5f5";
+        const entries = Array.from(byShop.entries()).sort((a, b) => b[1].count - a[1].count);
+        if (!entries.length) {
+          shopListEl.innerHTML = "";
         } else {
-          el.innerHTML = `✅ 最終CSVバックアップ：<strong>${dateStr}</strong>（${days === 0 ? "本日" : days + "日前"}）`;
-          el.style.borderColor = "#bbf7d0";
-          el.style.background = "#f0fdf4";
+          shopListEl.innerHTML = `
+            <div style="border:1px solid #e2e8f0;border-radius:6px;overflow:hidden;background:#fff;">
+              <div style="font-size:0.74rem;font-weight:700;color:#475569;background:#f1f5f9;padding:5px 10px;">店舗別データ管理（容量整理・個別保存）</div>
+              ${entries.map(([s, st]) => `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-top:1px solid #f1f5f9;flex-wrap:wrap;">
+                  <div style="min-width:0;flex:1;">
+                    <div style="font-size:0.8rem;font-weight:700;color:#1f2937;">${s}</div>
+                    <div style="font-size:0.72rem;color:#6b7280;">${st.count.toLocaleString()}行 ／ ${st.minD ? st.minD.replace(/-/g, "/") : "-"}〜${st.maxD ? st.maxD.replace(/-/g, "/") : "-"}</div>
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    <button type="button" class="btn-sm btn-shop-export" data-shop="${s.replace(/"/g, "&quot;")}" style="padding:3px 8px;font-size:0.72rem;">CSV保存</button>
+                    <button type="button" class="btn-sm btn-shop-del" data-shop="${s.replace(/"/g, "&quot;")}" style="padding:3px 8px;font-size:0.72rem;color:var(--neg);border-color:#f5c2c7;">削除</button>
+                  </div>
+                </div>`).join("")}
+            </div>`;
+          shopListEl.querySelectorAll(".btn-shop-export").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const targetShop = btn.dataset.shop;
+              const rows = allRows.filter(r => (r.shop || "未設定") === targetShop);
+              const header = ["date", "shop", "machine", "unit", "games", "big", "reg", "diff"];
+              const lines = [header.join(",")];
+              for (const r of rows) {
+                lines.push([r.date, r.shop, r.machine, r.unit, r.games, r.big, r.reg, r.diff].join(","));
+              }
+              const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              const safeName = targetShop.replace(/[\\/:*?"<>|]/g, "_");
+              a.download = `slot-${safeName}.csv`;
+              a.click();
+              URL.revokeObjectURL(a.href);
+            });
+          });
+          shopListEl.querySelectorAll(".btn-shop-del").forEach(btn => {
+            btn.addEventListener("click", () => {
+              const targetShop = btn.dataset.shop;
+              const cnt = allRows.filter(r => (r.shop || "未設定") === targetShop).length;
+              if (!confirm(`「${targetShop}」の ${cnt.toLocaleString()} 行を削除しますか？\n（事前にCSV保存しておくと安心です）`)) return;
+              allRows = allRows.filter(r => (r.shop || "未設定") !== targetShop);
+              saveData();
+              initControls();
+              runAll();
+              updateBackupStatus();
+              const msg = document.getElementById("quick-import-msg");
+              if (msg) { msg.style.color = "var(--pos)"; msg.textContent = `「${targetShop}」の ${cnt.toLocaleString()} 行を削除しました。`; }
+            });
+          });
         }
-      } catch (e) {}
+      }
     }
 
     // Data management
