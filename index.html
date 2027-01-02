@@ -4087,15 +4087,39 @@
       return changed;
     }
 
-    // 起動時の自動取り込み: 同一オリジンの data/juggler-recent.csv を取得してマージする。
-    // 取得できない場合（未配置・オフライン・file:// 等）は既存データのまま静かに起動する。
+    // 起動時の自動取り込み: 同一オリジンの店舗別CSV（data/<店舗スラッグ>.csv、
+    // 直近180日分。歌舞伎町店のみサイズ上限のため期間で2分割）を順に取得してマージする。
+    // 1ファイルの取得失敗時は他のファイルの取り込みを止めない。
+    // 全て取得できない場合（未配置・オフライン・file:// 等）は既存データのまま静かに起動する。
+    const AUTO_IMPORT_CSV_FILES = [
+      "rakuen-ikebukuro-green.csv",
+      "maruhan-ikebukuro.csv",
+      "yasuda-nishi-ikebukuro-6.csv",
+      "yasuda-higashi-ikebukuro-9.csv",
+      "espace-ueno-honkan.csv",
+      "espace-ueno-shinkan.csv",
+      "espace-shinjuku-kabukicho-1.csv",
+      "espace-shinjuku-kabukicho-2.csv",
+      "espace-seibu-shinjuku.csv",
+      "espace-shinokubo.csv",
+      "maruhan-shinjuku-toho.csv",
+      "toyo-hall-kiba.csv",
+    ];
     async function autoImportRecentCsv() {
       try {
-        const res = await fetch("./data/juggler-recent.csv", { cache: "no-cache" });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const incoming = parseCsvRows(await res.text());
-        if (incoming.length === 0) return;
-        const changed = mergeRows(incoming, { preserveComplete: true });
+        let changed = 0;
+        for (const file of AUTO_IMPORT_CSV_FILES) {
+          try {
+            const res = await fetch("./data/" + file, { cache: "no-cache" });
+            if (!res.ok) throw new Error("HTTP " + res.status);
+            const incoming = parseCsvRows(await res.text());
+            if (incoming.length > 0) {
+              changed += mergeRows(incoming, { preserveComplete: true });
+            }
+          } catch (err) {
+            console.warn("Auto CSV import skipped for " + file + ":", err);
+          }
+        }
         if (changed === 0) return;
         saveData();
         initControls();
