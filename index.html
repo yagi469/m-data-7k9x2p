@@ -1210,7 +1210,7 @@
     <div class="breadcrumb">
       <strong class="bc-link" id="bc-home">データ分析</strong> ＞ <span class="bc-link" id="bc-store">やすだ西池袋6号店</span> ＞ <span class="bc-link" id="bc-machine">ネオアイムジャグラーEX</span>
     </div>
-    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 14:06</div>
+    <div id="app-build-version" style="font-size:0.68rem;color:#9ca3af;text-align:right;margin:-6px 0 6px;">アプリ更新: 2027/01/02 18:14</div>
     <div id="auto-import-msg" style="font-size:0.72rem;color:var(--pos);font-weight:700;text-align:right;margin:-2px 0 6px;"></div>
 
     <div class="page-title" id="main-page-title">詳細分析</div>
@@ -4106,30 +4106,78 @@
       "toyo-hall-kiba.csv",
     ];
     async function autoImportRecentCsv() {
+      const msgEl = document.getElementById("auto-import-msg");
       try {
-        let changed = 0;
-        for (const file of AUTO_IMPORT_CSV_FILES) {
+        const total = AUTO_IMPORT_CSV_FILES.length;
+        let done = 0;
+        if (msgEl) msgEl.textContent = `店舗データ読み込み中… 0/${total}`;
+
+        // 全店舗CSVを並列取得（順次取得より大幅に高速化）
+        const fetched = await Promise.all(AUTO_IMPORT_CSV_FILES.map(async (file) => {
           try {
             const res = await fetch("./data/" + file, { cache: "no-cache" });
             if (!res.ok) throw new Error("HTTP " + res.status);
-            const incoming = parseCsvRows(await res.text());
-            if (incoming.length > 0) {
-              changed += mergeRows(incoming, { preserveComplete: true });
-            }
+            const text = await res.text();
+            done++;
+            if (msgEl) msgEl.textContent = `店舗データ読み込み中… ${done}/${total}`;
+            return { file, rows: parseCsvRows(text) };
           } catch (err) {
+            done++;
+            if (msgEl) msgEl.textContent = `店舗データ読み込み中… ${done}/${total}`;
             console.warn("Auto CSV import skipped for " + file + ":", err);
+            return { file, rows: [] };
+          }
+        }));
+
+        // 1つのMapにまとめて一括マージし、ソートは最後の1回だけ（高速比較）
+        const map = new Map(allRows.map(r => [rowKey(r), r]));
+        let changed = 0;
+        for (const item of fetched) {
+          for (const r of item.rows) {
+            const key = rowKey(r);
+            const prev = map.get(key);
+            if (prev && prev.diff !== "" && prev.diff !== null && prev.diff !== undefined) {
+              continue;
+            }
+            const next = (prev && (r.diff === "" || r.diff === null || r.diff === undefined))
+              ? { ...r, diff: prev.diff ?? "" }
+              : r;
+            if (!prev
+              || prev.date !== next.date
+              || (prev.shop || "") !== (next.shop || "")
+              || (prev.machine || "") !== (next.machine || "")
+              || String(prev.unit ?? "").trim() !== String(next.unit ?? "").trim()
+              || prev.games !== next.games
+              || prev.big !== next.big
+              || prev.reg !== next.reg
+              || (prev.diff ?? "") !== (next.diff ?? "")) {
+              changed++;
+            }
+            map.set(key, next);
           }
         }
-        if (changed === 0) return;
+
+        const shopCount = new Set(Array.from(map.values(), r => r.shop).filter(Boolean)).size;
+        if (changed === 0) {
+          if (msgEl) msgEl.textContent = `全 ${shopCount} 店舗 同期済み（合計 ${allRows.length.toLocaleString()} 行）`;
+          return;
+        }
+
+        allRows = Array.from(map.values()).sort((a, b) => {
+          const sa = a.shop || "", sb = b.shop || "";
+          if (sa !== sb) return sa < sb ? -1 : 1;
+          if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+          return Number(a.unit) - Number(b.unit);
+        });
         saveData();
         initControls();
         runAll();
         if (document.getElementById("view-aim").classList.contains("active")) renderAimView(false);
         if (document.getElementById("view-data").classList.contains("active")) renderManualEntry();
-        const msgEl = document.getElementById("auto-import-msg");
-        if (msgEl) msgEl.textContent = `自動取得: ${changed.toLocaleString()}行反映（合計 ${allRows.length.toLocaleString()} 行）`;
+        if (msgEl) msgEl.textContent = `自動取得完了: ${shopCount}店舗・${changed.toLocaleString()}行反映（合計 ${allRows.length.toLocaleString()} 行）`;
       } catch (err) {
         console.warn("Auto CSV import skipped:", err);
+        if (msgEl) msgEl.textContent = "自動取得でエラーが発生しました（コンソール確認）";
       }
     }
 
